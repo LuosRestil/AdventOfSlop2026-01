@@ -13,6 +13,7 @@ const guideClose = document.querySelector('#close-guide');
 const notice = document.querySelector('#notice');
 const depthValue = document.querySelector('#depth-value');
 const depthMarker = document.querySelector('#depth-marker');
+const surfaceControls = aquarium.querySelectorAll('[data-hide-while-swimming]');
 const touch = matchMedia('(pointer: coarse)');
 
 const speciesList = document.querySelector('#species');
@@ -97,13 +98,14 @@ function startAquarium() {
   }
 
   function setSwimming(active, fallback = false) {
+    if (!active && swimming) setGuide(false);
     swimming = active;
     dragMode = active && fallback;
     drag = null;
     keys.clear();
     velocity.set(0, 0, 0);
     aquarium.classList.toggle('is-swimming', active);
-    if (active) setGuide(false);
+    for (const control of surfaceControls) control.inert = active;
     exitHint.lastChild.textContent = fallback ? ' Exit dive · drag to look' : ' Release mouse';
   }
 

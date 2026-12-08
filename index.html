@@ -57,12 +57,12 @@
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <div><strong>Aquarium</strong><small>INTERACTIVE HABITAT</small></div>
         </div>
-        <button class="glass guide-toggle" id="guide-toggle" type="button" aria-controls="guide" aria-expanded="false">
+        <button class="glass guide-toggle" id="guide-toggle" type="button" aria-controls="guide" aria-expanded="false" data-hide-while-swimming>
           <span class="book-icon" aria-hidden="true"></span> Field guide
         </button>
       </header>
 
-      <aside class="glass guide" id="guide" aria-label="Field guide" hidden>
+      <aside class="glass guide" id="guide" aria-label="Field guide" data-hide-while-swimming hidden>
         <div class="guide-header">
           <div><p class="eyebrow">MARINE LIFE</p><h2>Field guide</h2></div>
           <button class="icon-button" id="close-guide" type="button" aria-label="Close field guide">×</button>
@@ -74,7 +74,7 @@
       <p class="notice" id="notice" role="status" hidden></p>
 
       <div class="bottom">
-        <section class="intro" aria-labelledby="reef-title">
+        <section class="intro" aria-labelledby="reef-title" data-hide-while-swimming>
           <h1 id="reef-title">Living Reef</h1>
           <p class="description">Explore a coral reef teeming with life.</p>
           <button class="dive" id="dive" type="button" disabled><span class="dive-icon" aria-hidden="true"></span> Dive in</button>
@@ -91,7 +91,7 @@
             <div><p class="eyebrow">DEPTH</p><p class="depth-reading"><span id="depth-value">–</span><small> u</small></p></div>
             <div class="depth-scale" aria-hidden="true"><span id="depth-marker"></span></div>
           </div>
-          <button class="glass icon-button reset" id="reset" type="button" aria-label="Reset view" title="Reset view">↺</button>
+          <button class="glass icon-button reset" id="reset" type="button" aria-label="Reset view" title="Reset view" data-hide-while-swimming>↺</button>
         </div>
       </div>
 

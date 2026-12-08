@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALF_SIZE, WATER_LEVEL, randomSource, seabedHeight } from './reef.js';
 
-const { clamp, lerp } = THREE.MathUtils;
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const color = (value) => new THREE.Color(value);
 const point = (x, y, z) => new THREE.Vector3(x, y, z);
 const Y = point(0, 1, 0);
+const GROUPER = 5;
+const SILVERSIDE = 6;
 
 export const fishSpecies = [
   { name: 'Blue tang', note: 'Cobalt body · yellow tail', swatch: 'linear-gradient(100deg,#f5d957 25%,#304c9f 26%,#57b4fb)', body: '#4b91ed', accent: '#202451', fin: '#243b81', tail: '#f2c83a', length: 1.35, profile: .258, width: .108, speed: 1.84, fork: .09 },
@@ -13,6 +15,15 @@ export const fishSpecies = [
   { name: 'Clownfish', note: 'Orange body · white bands', swatch: 'repeating-linear-gradient(95deg,#f58c45 0 6px,#fff0dd 6px 10px)', body: '#fa812c', accent: '#282230', fin: '#d95c27', tail: '#ef863d', length: .93, profile: .211, width: .127, speed: 1.46, fork: -.04 },
   { name: 'Yellow tang', note: 'Golden body · tall dorsal fin', swatch: '#f5dc60', body: '#f4d343', accent: '#dca63b', fin: '#f8db51', tail: '#f3d341', length: 1.24, profile: .28, width: .101, speed: 1.79, fork: .045 },
   { name: 'Sergeant major', note: 'Silver body · dark vertical bars', swatch: 'repeating-linear-gradient(95deg,#a9d2ce 0 5px,#284b64 5px 7px)', body: '#aecbcc', accent: '#273a54', fin: '#799faa', tail: '#9dc5c3', length: 1.13, profile: .227, width: .114, speed: 2.0, fork: .115 },
+  {
+    name: 'Nassau grouper', note: 'Brown bars · swims alone', swatch: 'repeating-linear-gradient(105deg,#b6a17a 0 6px,#594534 6px 10px)',
+    body: '#b6a17a', accent: '#594534', fin: '#897851', tail: '#857752', length: 1.86, speed: .76,
+    swim: {
+      routeRise: .34, flutter: 0, minimumSpeed: .34, velocityResponse: 1.18, turnResponse: 2.2, turnLimit: .52,
+      pitchScale: .52, bodySway: 0, tailFrequency: 2.82, tailSwing: .34, tailGlide: .76,
+    },
+  },
+  { name: 'Silverside', note: 'Bright silver flanks · fast schools', swatch: 'linear-gradient(180deg,#507783,#e5fcfe 51%,#a9d2db)', body: '#b4d4db', accent: '#385b6c', fin: '#8fafbb', tail: '#b9d5dd', length: .59, profile: .114, width: .062, speed: 3.65, fork: .17, formation: .46, separationRadius: .75 },
 ];
 
 export const bottomSpecies = [
@@ -21,7 +32,27 @@ export const bottomSpecies = [
 ];
 
 const bodyMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 34, specular: 0x52626a });
+const silverMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 85, specular: 0x96b7c5 });
 const shellMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 31, specular: 0x604540 });
+
+function shadeFishMouth(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 fishMouth;\nvarying vec3 mouthPosition;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nmouthPosition = fishMouth;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 mouthPosition;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float across = abs(mouthPosition.z);
+      float seamDistance = abs(mouthPosition.y + 1.6 * across * across);
+      float softness = max(.3, fwidth(seamDistance) * .45);
+      float seam = 1. - smoothstep(.55, .55 + softness, seamDistance);
+      float tips = smoothstep(0., 1., mouthPosition.x) * (1. - smoothstep(.70, 1., across));
+      diffuseColor.rgb *= 1. - seam * tips * .77;
+    `);
+}
+
+bodyMaterial.onBeforeCompile = shadeFishMouth;
+silverMaterial.onBeforeCompile = shadeFishMouth;
 
 function colored(geometry, tint) {
   const positions = geometry.getAttribute('position');
@@ -65,27 +96,15 @@ function fin(outline, ribs, base, highlight) {
   });
 }
 
-function fishGeometry(species, index) {
+function fishBody(rings, sides, sectionAt, tint) {
   const vertices = [];
   const faces = [];
-  const rings = 48;
-  const sides = 20;
-  const tint = color(species.body);
-  const dark = color(species.accent);
-  const white = color('#fff1d4');
-  const top = color(species.fin);
-  const tailTint = color(species.tail);
-
   for (let i = 0; i <= rings; i++) {
-    const t = i / rings;
-    const x = - .59 + t * 1.14;
-    const mantle = .106 + .89 * Math.pow(Math.sin(Math.PI * t), .83) * (.66 + .55 * t);
-    const taper = i === rings ? .035 : mantle;
+    const [x, middle, top, bottom, width] = sectionAt(i / rings);
     for (let j = 0; j < sides; j++) {
       const a = j / sides * Math.PI * 2;
-      const y = Math.cos(a) * species.profile * taper * (Math.cos(a) > 0 ? 1 : .86);
-      const z = Math.sin(a) * species.width * taper;
-      vertices.push(x, y, z);
+      const up = Math.cos(a);
+      vertices.push(x, middle + up * (up > 0 ? top - middle : middle - bottom), Math.sin(a) * width);
       if (i < rings) {
         const ring = i * sides;
         const next = (j + 1) % sides;
@@ -96,8 +115,38 @@ function fishGeometry(species, index) {
   for (let j = 1; j < sides - 1; j++) {
     faces.push(0, j + 1, j, rings * sides, rings * sides + j, rings * sides + j + 1);
   }
+  return solidSurface(vertices, faces, tint);
+}
 
-  const body = solidSurface(vertices, faces, (x, y, z) => {
+function fishModel(skin, finsAndEyes, tail, { rear, height, width, thickness }) {
+  // The seam is painted on the skin in local coordinates. Fins and eyes get a zero mask.
+  for (const geometry of [skin, ...finsAndEyes, ...tail]) {
+    const positions = geometry.attributes.position;
+    const mouth = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
+    if (geometry === skin) {
+      for (let i = 0; i < positions.count; i++) {
+        mouth.setXYZ(i, (positions.getX(i) - rear) / .065, (positions.getY(i) - height) / thickness, positions.getZ(i) / width);
+      }
+    }
+    geometry.setAttribute('fishMouth', mouth);
+  }
+  return { body: join([skin, ...finsAndEyes]), tail: join(tail) };
+}
+
+function fishGeometry(species, index) {
+  if (index === GROUPER) return grouperGeometry(species);
+  const silverside = index === SILVERSIDE;
+  const tint = color(species.body);
+  const dark = color(species.accent);
+  const white = color(silverside ? '#effdff' : '#fff1d4');
+  const top = color(species.fin);
+  const tailTint = color(species.tail);
+  const h = species.profile;
+
+  const body = fishBody(silverside ? 24 : 48, silverside ? 12 : 20, (t) => {
+    const taper = t === 1 ? .035 : .106 + .89 * Math.pow(Math.sin(Math.PI * t), .83) * (.66 + .55 * t);
+    return [-.59 + t * 1.14, 0, h * taper, -h * .86 * taper, species.width * taper];
+  }, (x, y, z) => {
     const normalized = y / species.profile;
     let mix = tint.clone().lerp(white, Math.max(0, -normalized) * (index === 3 ? .19 : .35));
     if (index === 0) {
@@ -119,40 +168,114 @@ function fishGeometry(species, index) {
         }
       }
       if (index === 4) mix.lerp(color('#ebc45b'), Math.max(0, normalized) * .49);
+    } else if (silverside) {
+      const flash = 1 - smoothstep(Math.abs(normalized + .11), .04, .30);
+      mix.lerp(dark, smoothstep(normalized, .12, .77) * .90);
+      mix.lerp(white, flash * .82);
     } else {
       mix.lerp(dark, Math.max(0, normalized) * .41);
     }
     const pattern = Math.sin(x * 122 + Math.cos(normalized * 63) * 1.6) * Math.sin(normalized * 58) * .035;
     return mix.multiplyScalar(.97 + pattern + Math.min(.05, Math.abs(z) * .50));
   });
-  const h = species.profile;
   const largeDorsal = index === 3 || index === 0 ? 1.57 : 1.27;
   const back = fin([[-.045,h*.70,0],[.38,h*.68,0],[.19,h*largeDorsal,0],[.07,h*(largeDorsal-.10),0],[-.10,h*1.16,0],[-.32,h*.78,0],[-.49,h*.34,0]], [.43,.18,.48,.24,.26,.02], top, tint);
   const vent = fin([[-.12,-h*.60,0],[.14,-h*.61,0],[-.03,-h*1.16,0],[-.23,-h*1.04,0],[-.43,-h*.34,0]], [.40,.15,.38,.04], top, tint);
-  const parts = [body, back, vent];
+  const details = [back, vent];
   for (const sign of [-1, 1]) {
     const w = species.width;
-    parts.push(
+    details.push(
       fin([[.16,-.027,sign*w*.78],[.20,-.025,sign*w*.81],[-.035,-h*.66,sign*w*1.66],[-.22,-h*.23,sign*w*1.63],[-.10,-.014,sign*w*1.31]], [.5,.10,.22,.58], top, tint),
-      ellipsoid(.367, h*.25, sign*w*.64, .058, .059, .026, index === 2 ? color('#f4c18e') : color('#d7cf85')),
-      ellipsoid(.379, h*.254, sign*w*.79, .039, .045, .021, color('#08171b')),
+      ellipsoid(.367, h*.25, sign*w*.64, .058, .059, .026, silverside ? white : color(index === 2 ? '#f4c18e' : '#d7cf85'), silverside ? 0 : 1),
+      ellipsoid(.379, h*.254, sign*w*.79, .039, .045, .021, color('#08171b'), silverside ? 0 : 1),
       ellipsoid(.389, h*.288, sign*w*.955, .013, .013, .008, color('#e5f4e8'), 0),
-      ellipsoid(.515, -.013, sign*.035, .035, .009, .006, dark.clone().multiplyScalar(.49), 0),
     );
   }
 
   const fork = species.fork;
-  const tail = fin([[.015,0,0],[.045,h*.17,0],[-.24,h*.92,0],[-.37,h*(index === 1 ? 1.28 : .96),0],[-.35+fork,h*.38,.012],[-.38+fork,0,.015],[-.36+fork,-h*.40,.012],[-.37,-h*(index === 1 ? 1.11 : .84),0],[-.22,-h*.75,0],[.025,-h*.16,0]],
-    [.60,.48,.09,.55,.16,.58,.09,.39,.55], tailTint, white);
+  const tail = [fin([[.015,0,0],[.045,h*.17,0],[-.24,h*.92,0],[-.37,h*(index === 1 ? 1.28 : .96),0],[-.35+fork,h*.38,.012],[-.38+fork,0,.015],[-.36+fork,-h*.40,.012],[-.37,-h*(index === 1 ? 1.11 : .84),0],[-.22,-h*.75,0],[.025,-h*.16,0]],
+    [.60,.48,.09,.55,.16,.58,.09,.39,.55], tailTint, white)];
   if (index === 2) {
-    const edge = fin([[-.27,0,.003],[-.34,h*.87,.004],[-.37,h*.96,.004],[-.42,0,.021],[-.37,-h*.84,.004],[-.32,-h*.69,.005]], [.20,.07,.04,.09,.10], dark, tailTint);
-    return { body: join(parts), tail: join([edge, tail]) };
+    tail.unshift(fin([[-.27,0,.003],[-.34,h*.87,.004],[-.37,h*.96,.004],[-.42,0,.021],[-.37,-h*.84,.004],[-.32,-h*.69,.005]], [.20,.07,.04,.09,.10], dark, tailTint));
   }
-  return { body: join(parts), tail: join([tail]) };
+  return fishModel(body, details, tail, { rear: silverside ? .37 : .35, height: -h * .075, width: species.width * .92, thickness: h * .024 });
 }
 
-const schoolPlans = [
-  // Species, size, starting point, bearing, route size along and across the bearing.
+function grouperGeometry(species) {
+  const skin = color(species.body);
+  const bars = color(species.accent);
+  const belly = color('#d5c6a4');
+  const dark = color('#352d28');
+  const finBase = color(species.fin);
+  const finEdge = color('#c2aa76');
+
+  // Cross sections run from the caudal peduncle to the rounded lower jaw.
+  // Each station defines x, the dorsal and ventral heights, and the half width.
+  const stations = [
+    [-.59, .042, -.043, .039], [-.52, .064, -.055, .052], [-.43, .107, -.075, .080],
+    [-.31, .166, -.115, .115], [-.16, .217, -.153, .145], [-.01, .241, -.179, .165],
+    [.13, .238, -.177, .169], [.26, .204, -.159, .157], [.37, .159, -.140, .138],
+    [.46, .106, -.123, .115], [.525, .050, -.108, .090], [.563, -.004, -.090, .065],
+    [.586, -.037, -.073, .035], [.595, -.053, -.058, .003],
+  ];
+  const profile = new THREE.CatmullRomCurve3(stations.map(([, top, bottom, width]) => point(top, bottom, width)));
+  const section = point(0, 0, 0);
+  const body = fishBody(78, 32, (t) => {
+    const along = t * (stations.length - 1);
+    const i = Math.min(Math.floor(along), stations.length - 2);
+    const x = lerp(stations[i][0], stations[i + 1][0], along - i);
+    profile.getPoint(t, section);
+    return [x, (section.x + section.y) * .5, section.x, section.y, section.z];
+  }, (x, y, z) => {
+    const tone = skin.clone().lerp(belly, smoothstep(-y, .015, .19) * .68);
+    const waviness = Math.sin(y * 22 + x * 11) * .015 + Math.sin(y * 65 - x * 16) * .007;
+    const barsAt = [-.46, -.30, -.14, .015, .17];
+    for (const [i, center] of barsAt.entries()) {
+      const bend = y * (.19 - i * .043) + Math.abs(y - .045) * (i === 2 ? .29 : -.09);
+      const distance = Math.abs(x - center - bend + waviness);
+      tone.lerp(bars, (1 - smoothstep(distance, .027, .059)) * (.57 + i * .032));
+    }
+    const saddle = 1 - smoothstep(Math.hypot((x + .52) / .081, (y - .05) / .052), .52, 1.0);
+    tone.lerp(dark, saddle * .88);
+    if (x > .21) {
+      const eyeStripe = Math.abs(y - (.075 + (.36 - x) * .37));
+      tone.lerp(bars, (1 - smoothstep(eyeStripe, .012, .043)) * .61);
+      const gill = Math.abs(x - (.238 + (y - .033) ** 2 * 2.35));
+      tone.lerp(dark, (1 - smoothstep(gill, .001, .017)) * (1 - smoothstep(Math.abs(y + .009), .082, .15)) * .36);
+    }
+    const grains = .035 * Math.sin(x * 121 + z * 47) * Math.cos(y * 90 - x * 29);
+    return tone.multiplyScalar(.94 + grains + Math.abs(z) * .32);
+  });
+
+  const dorsal = fin([
+    [-.10, .136, 0], [.289, .180, 0], [.233, .257, 0], [.204, .236, 0], [.181, .293, 0],
+    [.152, .260, 0], [.124, .304, 0], [.095, .267, 0], [.070, .302, 0], [.040, .264, 0],
+    [.014, .289, 0], [-.014, .249, 0], [-.042, .273, 0], [-.072, .226, 0], [-.105, .245, 0],
+    [-.151, .196, 0], [-.205, .230, 0], [-.269, .215, 0], [-.333, .178, 0], [-.381, .114, 0],
+  ], [.28,.63,.24,.72,.24,.73,.25,.72,.24,.65,.23,.51,.23,.39,.24,.48,.45,.30,.12], finBase, finEdge);
+  const anal = fin([[-.205,-.104,0], [.022,-.173,0], [-.071,-.226,0], [-.162,-.221,0], [-.225,-.199,0], [-.306,-.125,0], [-.351,-.081,0]], [.31,.61,.42,.26,.19,.12], finBase, finEdge);
+  const details = [dorsal, anal];
+  for (const side of [-1, 1]) {
+    details.push(
+      fin([[.193,-.047,side*.142],[.158,-.008,side*.151],[.081,-.022,side*.192],[-.019,-.059,side*.211],[-.046,-.095,side*.213],[-.021,-.131,side*.197],[.043,-.152,side*.169],[.104,-.129,side*.151]], [.34,.55,.48,.40,.46,.33,.15], finBase, finEdge),
+      fin([[.145,-.145,side*.062],[.182,-.142,side*.060],[.073,-.240,side*.090],[.018,-.225,side*.092],[-.007,-.192,side*.079]], [.35,.37,.19,.18], finBase, finEdge),
+      ellipsoid(.361,.084,side*.113,.050,.046,.020,dark,2),
+      ellipsoid(.367,.084,side*.126,.039,.037,.013,color('#a57d4d'),2),
+      ellipsoid(.371,.086,side*.137,.026,.026,.010,color('#111a18'),2),
+      ellipsoid(.382,.095,side*.146,.008,.007,.004,color('#e5eee6'),1),
+    );
+  }
+
+  const tail = fin([
+    [.027,0,0],[.015,.043,0],[-.145,.103,0],[-.228,.130,0],[-.304,.144,0],[-.350,.127,0],
+    [-.380,.083,0],[-.392,.024,0],[-.388,-.046,0],[-.360,-.103,0],[-.303,-.127,0],
+    [-.233,-.113,0],[-.149,-.081,0],[.015,-.037,0],
+  ], [.16,.40,.60,.70,.57,.65,.49,.59,.50,.61,.44,.30,.14], color(species.tail), finEdge);
+  return fishModel(body, details, [tail], { rear: .31, height: -.052, width: .145, thickness: .010 });
+}
+
+const swimPlans = [
+  // Species, population, starting point, bearing, route size along and across the bearing.
   [1, 21, [-2.0, 8.9, 3.2], -.09, 13, 8],
   [0, 13, [7.2, 7.45, 9.3], .30, 12, 7.7],
   [3, 11, [-6.4, 6.4, 11.6], -.62, 9, 5.7],
@@ -166,21 +289,35 @@ const schoolPlans = [
   [3, 12, [-12, 9.2, -32], -1.52, 13, 5],
   [4, 13, [26, 11.6, 29], -2.01, 13, 8],
   [2, 8, [22, 5.5, -31], 1.5, 9, 7],
+  [GROUPER, 1, [-2.6, 5.9, 12.7], -.62, 7.8, 4.2],
+  [GROUPER, 1, [9.5, 5.8, -2.7], 1.04, 9.6, 5.7],
+  [GROUPER, 1, [-16.4, 5.9, -17.1], 2.55, 7.8, 4.4],
+  [GROUPER, 1, [26.8, 6.1, -22], -.78, 9.8, 7.1],
+  [GROUPER, 1, [-28, 6.1, 24.5], -1.25, 8.7, 4.6],
+  [GROUPER, 1, [13.6, 6.3, 33], .22, 8.9, 5.1],
+  [SILVERSIDE, 24, [-6.5, 11.0, 9.8], .32, 13.8, 8.6],
+  [SILVERSIDE, 27, [15, 11.1, -19.6], 2.78, 17.1, 8.9],
+  [SILVERSIDE, 25, [-20.3, 12.2, 29.7], -1.38, 15.5, 7.8],
 ];
 
-function schoolTarget(school, time) {
-  const phase = time * school.rate;
+const schoolSwim = {
+  routeRise: .77, flutter: 1, minimumSpeed: .6, velocityResponse: 2.6, turnResponse: 7, turnLimit: Infinity,
+  pitchScale: 1, bodySway: .080, tailSwing: .48, tailGlide: 0,
+};
+
+function routeTarget(group, time) {
+  const phase = time * group.rate;
   const a = Math.sin(phase);
   const b = Math.cos(phase);
-  school.target.copy(school.start)
-    .addScaledVector(school.forward, a * school.along)
-    .addScaledVector(school.cross, (b - 1) * school.across);
+  group.target.copy(group.start)
+    .addScaledVector(group.forward, a * group.along)
+    .addScaledVector(group.cross, (b - 1) * group.across);
   const margin = HALF_SIZE - 5;
-  school.target.x = clamp(school.target.x, -margin, margin);
-  school.target.z = clamp(school.target.z, -margin, margin);
-  school.target.y += Math.sin(phase * 2) * .77;
-  school.heading.copy(school.forward).multiplyScalar(b * school.along)
-    .addScaledVector(school.cross, -a * school.across).normalize();
+  group.target.x = clamp(group.target.x, -margin, margin);
+  group.target.z = clamp(group.target.z, -margin, margin);
+  group.target.y += Math.sin(phase * 2) * group.swim.routeRise;
+  group.heading.copy(group.forward).multiplyScalar(b * group.along)
+    .addScaledVector(group.cross, -a * group.across).normalize();
 }
 
 function closestApproach(offset, relativeVelocity, horizon) {
@@ -188,41 +325,44 @@ function closestApproach(offset, relativeVelocity, horizon) {
   return offset.addScaledVector(relativeVelocity, time);
 }
 
-function steerSchoolsApart(schools, offset, relativeVelocity) {
-  for (const school of schools) {
-    school.center.set(0, 0, 0);
-    school.velocity.set(0, 0, 0);
-    school.avoidance.set(0, 0, 0);
-    school.nearby.length = 0;
-    for (const fish of school.fish) {
-      school.center.add(fish.position);
-      school.velocity.add(fish.velocity);
+const encounterHorizon = .78;
+
+function steerGroupsApart(groups, offset, relativeVelocity) {
+  for (const group of groups) {
+    group.center.set(0, 0, 0);
+    group.velocity.set(0, 0, 0);
+    group.avoidance.set(0, 0, 0);
+    group.nearby.length = 0;
+    for (const fish of group.fish) {
+      group.center.add(fish.position);
+      group.velocity.add(fish.velocity);
     }
-    school.center.divideScalar(school.fish.length);
-    school.velocity.divideScalar(school.fish.length);
-    school.radius = 0;
-    for (const fish of school.fish) {
-      school.radius = Math.max(school.radius, school.center.distanceToSquared(fish.position));
+    group.center.divideScalar(group.fish.length);
+    group.velocity.divideScalar(group.fish.length);
+    group.radius = 0;
+    for (const fish of group.fish) {
+      group.radius = Math.max(group.radius, group.center.distanceToSquared(fish.position));
     }
-    school.radius = Math.sqrt(school.radius);
+    group.radius = Math.sqrt(group.radius);
   }
 
-  for (let i = 0; i < schools.length; i++) {
-    const first = schools[i];
-    for (let j = i + 1; j < schools.length; j++) {
-      const second = schools[j];
+  for (let i = 0; i < groups.length; i++) {
+    const first = groups[i];
+    for (let j = i + 1; j < groups.length; j++) {
+      const second = groups[j];
       offset.subVectors(first.center, second.center);
-      if (offset.lengthSq() < (first.radius + second.radius + 4) ** 2) {
+      const neighborRange = first.radius + second.radius + 1.7 + (first.maxSpeed + second.maxSpeed) * encounterHorizon;
+      if (offset.lengthSq() < neighborRange ** 2) {
         first.nearby.push(second);
         second.nearby.push(first);
       }
 
-      // Schools can pass above one another with less room than they need side by side.
+      // Fish can pass above one another with less room than they need side by side.
       offset.y *= 1.65;
       relativeVelocity.subVectors(first.velocity, second.velocity);
       relativeVelocity.y *= 1.65;
       closestApproach(offset, relativeVelocity, 2.4);
-      const clearance = 3.4 + (first.fish.length + second.fish.length) * .062;
+      const clearance = first.clearance + second.clearance;
       const distance = offset.length();
       if (distance >= clearance) continue;
 
@@ -235,12 +375,13 @@ function steerSchoolsApart(schools, offset, relativeVelocity) {
   }
 }
 
-function createSchools(scene, obstacles, random) {
+function createFish(scene, obstacles, random) {
   const batches = fishSpecies.map((species, index) => {
     const model = fishGeometry(species, index);
-    const total = schoolPlans.filter(([kind]) => kind === index).reduce((sum, plan) => sum + plan[1], 0);
-    const body = new THREE.InstancedMesh(model.body, bodyMaterial, total);
-    const tail = new THREE.InstancedMesh(model.tail, bodyMaterial, total);
+    const material = index === SILVERSIDE ? silverMaterial : bodyMaterial;
+    const total = swimPlans.filter(([kind]) => kind === index).reduce((sum, plan) => sum + plan[1], 0);
+    const body = new THREE.InstancedMesh(model.body, material, total);
+    const tail = new THREE.InstancedMesh(model.tail, material, total);
     for (const mesh of [body, tail]) {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -249,24 +390,30 @@ function createSchools(scene, obstacles, random) {
     return { body, tail, next: 0 };
   });
 
-  const schools = schoolPlans.map(([kind, count, start, bearing, along, across]) => {
+  const groups = swimPlans.map(([kind, count, start, bearing, along, across]) => {
     const species = fishSpecies[kind];
     const batch = batches[kind];
-    const school = {
+    const formation = count > 1 ? (species.formation ?? 1) : 0;
+    const swim = species.swim ?? schoolSwim;
+    const group = {
       start: point(...start), forward: point(Math.cos(bearing), 0, Math.sin(bearing)),
       cross: point(-Math.sin(bearing), 0, Math.cos(bearing)),
       target: point(0, 0, 0), heading: point(0, 0, 0),
       center: point(0, 0, 0), velocity: point(0, 0, 0), avoidance: point(0, 0, 0),
       radius: 0, nearby: [],
+      clearance: count > 1 ? (1.7 + count * .062) * formation : species.length * .62,
+      separationRadiusSquared: species.separationRadius === undefined ? 1.18 : species.separationRadius ** 2,
+      maxSpeed: species.speed * 1.62,
+      swim, tailFrequency: swim.tailFrequency ?? (5.1 + species.speed * 2),
       rate: species.speed * .82 / along, along, across, batch, species, fish: [],
     };
     for (let i = 0; i < count; i++) {
-      const offset = point((random() - .5) * (2.6 + count * .15), (random() - .5) * (1.2 + count * .051), (random() - .5) * (1.7 + count * .074));
-      const position = school.start.clone().addScaledVector(school.forward, offset.x).addScaledVector(school.cross, offset.z);
+      const offset = point((random() - .5) * (2.6 + count * .15), (random() - .5) * (1.2 + count * .051), (random() - .5) * (1.7 + count * .074)).multiplyScalar(formation);
+      const position = group.start.clone().addScaledVector(group.forward, offset.x).addScaledVector(group.cross, offset.z);
       position.y += offset.y;
-      school.fish.push({
+      group.fish.push({
         index: batch.next++, offset, position,
-        velocity: school.forward.clone().multiplyScalar(species.speed * (.84 + random() * .24)),
+        velocity: group.forward.clone().multiplyScalar(species.speed * (.84 + random() * .24)),
         nextVelocity: point(0, 0, 0),
         yaw: -bearing,
         pitch: 0,
@@ -274,7 +421,7 @@ function createSchools(scene, obstacles, random) {
         phase: random() * Math.PI * 2,
       });
     }
-    return school;
+    return group;
   });
 
   const center = point(0, 0, 0);
@@ -292,18 +439,19 @@ function createSchools(scene, obstacles, random) {
   const steering = new THREE.Quaternion();
 
   return (dt, time) => {
-    const turnBlend = 1 - Math.exp(-dt * 7);
-    steerSchoolsApart(schools, delta, relativeVelocity);
-    for (const school of schools) {
-      schoolTarget(school, time);
-      localRight.crossVectors(school.heading, Y);
-      school.avoidance.clampLength(0, 4.6);
-      for (const fish of school.fish) {
+    steerGroupsApart(groups, delta, relativeVelocity);
+    for (const group of groups) {
+      const { swim } = group;
+      const velocityBlend = 1 - Math.exp(-dt * swim.velocityResponse);
+      routeTarget(group, time);
+      localRight.crossVectors(group.heading, Y);
+      group.avoidance.clampLength(0, 4.6);
+      for (const fish of group.fish) {
         center.set(0, 0, 0);
         alignment.set(0, 0, 0);
         separation.set(0, 0, 0);
         let neighbors = 0;
-        for (const other of school.fish) {
+        for (const other of group.fish) {
           if (fish === other) continue;
           delta.subVectors(other.position, fish.position);
           const distanceSquared = delta.lengthSq();
@@ -311,30 +459,32 @@ function createSchools(scene, obstacles, random) {
           center.add(other.position);
           alignment.add(other.velocity);
           neighbors++;
-          if (distanceSquared < 1.18) separation.addScaledVector(delta, -1 / Math.max(.13, distanceSquared));
+          if (distanceSquared < group.separationRadiusSquared) {
+            separation.addScaledVector(delta, -1 / Math.max(.13, distanceSquared));
+          }
         }
 
         const flutter = time * 1.6 + fish.phase;
-        target.copy(school.target).addScaledVector(school.heading, fish.offset.x)
-          .addScaledVector(localRight, fish.offset.z + Math.sin(flutter) * .15);
-        target.y += fish.offset.y + Math.cos(flutter * .89) * .22;
-        move.subVectors(target, fish.position).multiplyScalar(.87).addScaledVector(school.heading, school.species.speed * .91);
-        move.add(school.avoidance);
+        target.copy(group.target).addScaledVector(group.heading, fish.offset.x)
+          .addScaledVector(localRight, fish.offset.z + Math.sin(flutter) * .15 * swim.flutter);
+        target.y += fish.offset.y + Math.cos(flutter * .89) * .22 * swim.flutter;
+        move.subVectors(target, fish.position).multiplyScalar(.87).addScaledVector(group.heading, group.species.speed * .91);
+        move.add(group.avoidance);
         if (neighbors) {
           center.multiplyScalar(1 / neighbors).sub(fish.position);
           alignment.multiplyScalar(1 / neighbors);
           move.addScaledVector(center, .085).addScaledVector(alignment, .13).addScaledVector(separation, .75);
         }
 
-        // Fish on the edges of two schools react to their nearest paths as well.
+        // Nearby fish also steer away from one another's paths.
         neighborAvoidance.set(0, 0, 0);
-        for (const nearby of school.nearby) {
+        for (const nearby of group.nearby) {
           for (const other of nearby.fish) {
             delta.subVectors(fish.position, other.position);
-            if (delta.lengthSq() > 16) continue;
             relativeVelocity.subVectors(fish.velocity, other.velocity);
-            closestApproach(delta, relativeVelocity, .78);
             const clearance = .64 + (fish.size + other.size) * .26;
+            if (delta.lengthSq() > (clearance + relativeVelocity.length() * encounterHorizon) ** 2) continue;
+            closestApproach(delta, relativeVelocity, encounterHorizon);
             const distance = delta.length();
             if (distance >= clearance) continue;
 
@@ -364,14 +514,17 @@ function createSchools(scene, obstacles, random) {
         }
 
         move.y = clamp(move.y, -1.65, 1.65);
-        move.clampLength(.6, school.species.speed * 1.62);
-        fish.nextVelocity.copy(fish.velocity).lerp(move, 1 - Math.exp(-dt * 2.6));
+        move.clampLength(swim.minimumSpeed, group.maxSpeed);
+        fish.nextVelocity.copy(fish.velocity).lerp(move, velocityBlend);
       }
     }
 
-    // Finish all steering before any school commits its new positions.
-    for (const school of schools) {
-      for (const fish of school.fish) {
+    // Finish all steering before any group commits its new positions.
+    for (const group of groups) {
+      const { swim } = group;
+      const turnBlend = 1 - Math.exp(-dt * swim.turnResponse);
+      const maxTurn = dt ? dt * swim.turnLimit : 0;
+      for (const fish of group.fish) {
         fish.velocity.copy(fish.nextVelocity);
         fish.position.addScaledVector(fish.velocity, dt);
         fish.position.x = clamp(fish.position.x, -HALF_SIZE + 1, HALF_SIZE - 1);
@@ -381,24 +534,26 @@ function createSchools(scene, obstacles, random) {
         const horizontalSpeed = Math.hypot(x, z);
         if (horizontalSpeed > .002) {
           const headingChange = Math.atan2(-z, x) - fish.yaw;
-          fish.yaw += Math.atan2(Math.sin(headingChange), Math.cos(headingChange)) * turnBlend;
+          const turn = Math.atan2(Math.sin(headingChange), Math.cos(headingChange)) * turnBlend;
+          fish.yaw += clamp(turn, -maxTurn, maxTurn);
         }
-        fish.pitch = lerp(fish.pitch, Math.atan2(y, horizontalSpeed), turnBlend);
+        fish.pitch = lerp(fish.pitch, Math.atan2(y, horizontalSpeed) * swim.pitchScale, turnBlend);
 
-        const beat = time * (6.9 + school.species.speed) + fish.phase;
+        const beat = time * group.tailFrequency + fish.phase;
         bodyTransform.position.copy(fish.position);
         // The model faces local +X. World yaw and local pitch keep its dorsal side up.
-        bodyTransform.rotation.set(0, fish.yaw + Math.sin(beat) * .080, fish.pitch, 'YXZ');
+        bodyTransform.rotation.set(0, fish.yaw + Math.sin(beat) * swim.bodySway, fish.pitch, 'YXZ');
         bodyTransform.scale.setScalar(fish.size);
         bodyTransform.updateMatrix();
-        school.batch.body.setMatrixAt(fish.index, bodyTransform.matrix);
+        group.batch.body.setMatrixAt(fish.index, bodyTransform.matrix);
 
         tailTransform.position.copy(tailOffset).multiplyScalar(fish.size).applyQuaternion(bodyTransform.quaternion).add(fish.position);
-        steering.setFromAxisAngle(Y, Math.sin(beat - .65) * .48);
+        const tailEffort = swim.tailGlide ? 1 - swim.tailGlide * (.5 + .5 * Math.cos(time * .85 + fish.phase)) : 1;
+        steering.setFromAxisAngle(Y, Math.sin(beat - .65) * swim.tailSwing * tailEffort);
         tailTransform.quaternion.copy(bodyTransform.quaternion).multiply(steering);
         tailTransform.scale.setScalar(fish.size);
         tailTransform.updateMatrix();
-        school.batch.tail.setMatrixAt(fish.index, tailTransform.matrix);
+        group.batch.tail.setMatrixAt(fish.index, tailTransform.matrix);
       }
     }
     for (const { body, tail } of batches) {
@@ -547,10 +702,10 @@ function createBottomLife(scene, random) {
 
 export function createLife(scene, obstacles) {
   const random = randomSource(59062);
-  const updateSchools = createSchools(scene, obstacles, random);
+  const updateFish = createFish(scene, obstacles, random);
   const updateBottom = createBottomLife(scene, random);
   return (dt, time) => {
-    updateSchools(dt, time);
+    updateFish(dt, time);
     updateBottom(time);
   };
 }

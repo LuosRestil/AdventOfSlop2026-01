@@ -165,10 +165,20 @@ kbd { display: inline-grid; place-items: center; min-width: 21px; height: 23px; 
 .notice { position: absolute; z-index: 3; bottom: 23%; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 44px); background: #07323c; border: 1px solid var(--edge); border-radius: 7px; padding: 10px 14px; }
 .touch-controls { display: none; }
 
-.is-swimming .intro, .is-swimming .controls { display: none; }
+[data-hide-while-swimming] {
+  --hud-fade: .28s;
+  transition: opacity var(--hud-fade) ease;
+}
+.is-swimming [data-hide-while-swimming] {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--hud-fade) ease, visibility 0s linear var(--hud-fade);
+}
+.is-swimming .controls { display: none; }
 .is-swimming .vignette { opacity: .49; }
 .is-swimming .reticle { display: block; }
-.is-swimming .swimming-hint { display: flex; }
+.is-swimming .swimming-hint { display: flex; animation: fade-swim-hint .35s ease 10s forwards; }
+@keyframes fade-swim-hint { to { opacity: 0; visibility: hidden; } }
 
 @media (max-width: 700px) {
   .bottom { gap: 15px; }
@@ -199,4 +209,8 @@ kbd { display: inline-grid; place-items: center; min-width: 21px; height: 23px; 
   .touch-pad button, .touch-vertical button { min-width: 39px; height: 39px; border-radius: 5px; border: 1px solid var(--edge); background: #072d37bb; }
   .touch-exit { position: absolute; left: 0; bottom: -50px; border-radius: 7px; padding: 8px 11px; }
 }
-@media (prefers-reduced-motion: reduce) { .vignette { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .vignette { transition: none; }
+  [data-hide-while-swimming] { --hud-fade: 0s; }
+  .is-swimming .swimming-hint { animation-duration: 0s; }
+}
