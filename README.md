@@ -22,6 +22,6 @@ Open the local URL Vite prints. Choose **Dive in** to swim. The reef stays activ
 | Esc | Release the mouse |
 | ↺ | Return to the opening view |
 
-On a touch screen, drag the scene to look around and use the on-screen swim buttons. The **Field guide** lists the fish, including solitary Slagjaws, spiny Blisterbacks, and schooling Ribworms, along with the reef crab and starfish.
+On a touch screen, drag the scene to look around and use the on-screen swim buttons. The **Field guide** lists the fish, including solitary Slagjaw groupers, spiny Blisterbacks, and schooling Oilminnows, along with the reef crab and starfish.
 
 Run `npm run build` to generate the production site in `dist/`.
