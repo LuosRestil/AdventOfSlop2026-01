@@ -156,7 +156,7 @@ function startAquarium() {
 
   function resetView() {
     camera.position.copy(startPosition);
-    camera.rotation.set(-.180, .022, 0, 'YXZ');
+    camera.rotation.set(-.228, .022, 0, 'YXZ');
     velocity.set(0, 0, 0);
   }
 
@@ -293,17 +293,17 @@ function startAquarium() {
     wish.multiplyScalar(6.1);
     velocity.lerp(wish, 1 - Math.exp(-dt * 8));
     next.copy(camera.position).addScaledVector(velocity, dt);
-    for (const rock of obstacles) {
-      const bottom = rock.y - rock.height - .30;
-      const top = rock.y + rock.height + .30;
+    for (const obstacle of obstacles) {
+      const bottom = obstacle.y - obstacle.height - .30;
+      const top = obstacle.y + obstacle.height + .30;
       if (next.y < bottom || next.y > top) continue;
-      const dx = next.x - rock.x;
-      const dz = next.z - rock.z;
+      const dx = next.x - obstacle.x;
+      const dz = next.z - obstacle.z;
       const distance = Math.hypot(dx, dz);
-      const radius = rock.radius + .32;
+      const radius = obstacle.radius + .32;
       if (distance > .001 && distance < radius) {
-        next.x = rock.x + dx * radius / distance;
-        next.z = rock.z + dz * radius / distance;
+        next.x = obstacle.x + dx * radius / distance;
+        next.z = obstacle.z + dz * radius / distance;
       }
     }
     next.x = clamp(next.x, -HALF_SIZE + .38, HALF_SIZE - .38);

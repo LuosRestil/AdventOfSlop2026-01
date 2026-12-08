@@ -1,58 +1,44 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF_SIZE, WATER_LEVEL, seabedHeight } from './reef.js';
+import { HALF_SIZE, WATER_LEVEL, randomSource, seabedHeight } from './reef.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const color = (value) => new THREE.Color(value);
 const point = (x, y, z) => new THREE.Vector3(x, y, z);
 const Y = point(0, 1, 0);
-const GROUPER = 5;
-const SILVERSIDE = 6;
+const SLAGJAW = 0;
+const BLISTERBACK = 1;
+const RIBWORM = 2;
 
 export const fishSpecies = [
-  { name: 'Blue tang', note: 'Cobalt body · yellow tail', swatch: 'linear-gradient(100deg,#f5d957 25%,#304c9f 26%,#57b4fb)', body: '#4b91ed', accent: '#202451', fin: '#243b81', tail: '#f2c83a', length: 1.35, profile: .258, width: .108, speed: 1.84, fork: .09 },
-  { name: 'Lyretail anthias', note: 'Coral-orange body · forked tail', swatch: 'linear-gradient(110deg,#e26da6,#f7a350 80%)', body: '#fb9a5d', accent: '#d74c82', fin: '#ec805b', tail: '#ed6d8d', length: 1.0, profile: .174, width: .087, speed: 2.16, fork: .16 },
-  { name: 'Clownfish', note: 'Orange body · white bands', swatch: 'repeating-linear-gradient(95deg,#f58c45 0 6px,#fff0dd 6px 10px)', body: '#fa812c', accent: '#282230', fin: '#d95c27', tail: '#ef863d', length: .93, profile: .211, width: .127, speed: 1.46, fork: -.04 },
-  { name: 'Yellow tang', note: 'Golden body · tall dorsal fin', swatch: '#f5dc60', body: '#f4d343', accent: '#dca63b', fin: '#f8db51', tail: '#f3d341', length: 1.24, profile: .28, width: .101, speed: 1.79, fork: .045 },
-  { name: 'Sergeant major', note: 'Silver body · dark vertical bars', swatch: 'repeating-linear-gradient(95deg,#a9d2ce 0 5px,#284b64 5px 7px)', body: '#aecbcc', accent: '#273a54', fin: '#799faa', tail: '#9dc5c3', length: 1.13, profile: .227, width: .114, speed: 2.0, fork: .115 },
   {
-    name: 'Nassau grouper', note: 'Brown bars · swims alone', swatch: 'repeating-linear-gradient(105deg,#b6a17a 0 6px,#594534 6px 10px)',
-    body: '#b6a17a', accent: '#594534', fin: '#897851', tail: '#857752', length: 1.86, speed: .76,
+    name: 'Slagjaw', note: 'Crooked underbite · hunts alone', swatch: 'linear-gradient(150deg,#444529,#909253 55%,#a09870)',
+    body: '#88894d', accent: '#463345', belly: '#b4a378', fin: '#4e4c30', length: 3.3, speed: .81,
     swim: {
-      routeRise: .34, flutter: 0, minimumSpeed: .34, velocityResponse: 1.18, turnResponse: 2.2, turnLimit: .52,
-      pitchScale: .52, bodySway: 0, tailFrequency: 2.82, tailSwing: .34, tailGlide: .76,
+      routeRise: .47, flutter: .5, minimumSpeed: .34, velocityResponse: 1.18, turnResponse: 2.2, turnLimit: .52,
+      pitchScale: .57, bodySway: .045, roll: .13, tailFrequency: 3.1, tailSwing: .35, tailGlide: .61,
     },
   },
-  { name: 'Silverside', note: 'Bright silver flanks · fast schools', swatch: 'linear-gradient(180deg,#507783,#e5fcfe 51%,#a9d2db)', body: '#b4d4db', accent: '#385b6c', fin: '#8fafbb', tail: '#b9d5dd', length: .59, profile: .114, width: .062, speed: 3.65, fork: .17, formation: .46, separationRadius: .75 },
+  {
+    name: 'Blisterback', note: 'Cloudy eye clusters · ragged dorsal spines', swatch: 'linear-gradient(150deg,#462a43,#765470 55%,#ab867a)',
+    body: '#89617d', accent: '#4a293b', belly: '#a98672', fin: '#58374f', length: 2.09, speed: 1.28,
+  },
+  {
+    name: 'Ribworm', note: 'Exposed ribs · schools in fits and starts', swatch: 'repeating-linear-gradient(105deg,#8f654c 0 5px,#44342b 5px 8px)',
+    body: '#8c644a', accent: '#4b352a', belly: '#ac9978', fin: '#5f4740', length: 1.56, speed: 1.85,
+    formation: .88, separationRadius: .87,
+  },
 ];
 
 export const bottomSpecies = [
-  { name: 'Red reef crab', note: 'Rust-red shell · sandy ledges', swatch: '#d97756' },
-  { name: 'Cushion starfish', note: 'Five rounded arms · seafloor', swatch: '#ed9968' },
+  { name: 'Red reef crab', note: 'Mottled shell · sandy ledges', swatch: '#9b604c' },
+  { name: 'Cushion starfish', note: 'Five rounded arms · seafloor', swatch: '#9e7f7d' },
 ];
 
-const bodyMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 34, specular: 0x52626a });
-const silverMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 85, specular: 0x96b7c5 });
-const shellMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 31, specular: 0x604540 });
-
-function shadeFishMouth(shader) {
-  shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec3 fishMouth;\nvarying vec3 mouthPosition;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nmouthPosition = fishMouth;');
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 mouthPosition;')
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      float across = abs(mouthPosition.z);
-      float seamDistance = abs(mouthPosition.y + 1.6 * across * across);
-      float softness = max(.3, fwidth(seamDistance) * .45);
-      float seam = 1. - smoothstep(.55, .55 + softness, seamDistance);
-      float tips = smoothstep(0., 1., mouthPosition.x) * (1. - smoothstep(.70, 1., across));
-      diffuseColor.rgb *= 1. - seam * tips * .77;
-    `);
-}
-
-bodyMaterial.onBeforeCompile = shadeFishMouth;
-silverMaterial.onBeforeCompile = shadeFishMouth;
+const bodyMaterial = new THREE.MeshPhongMaterial({
+  vertexColors: true, side: THREE.DoubleSide, shininess: 18, specular: 0x514233,
+});
+const shellMaterial = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 19, specular: 0x514033 });
 
 function colored(geometry, tint) {
   const positions = geometry.getAttribute('position');
@@ -85,29 +71,41 @@ function solidSurface(vertices, faces, tint) {
   return colored(geometry, tint);
 }
 
-function fin(outline, ribs, base, highlight, { triangulateInXY = false } = {}) {
-  let indices = [];
-  if (triangulateInXY) {
+function fin(outline, base, edge, triangulate = false) {
+  const indices = [];
+  if (triangulate) {
     const contour = outline.map(([x, y]) => new THREE.Vector2(x, y));
-    indices = THREE.ShapeUtils.triangulateShape(contour, []).flat();
+    indices.push(...THREE.ShapeUtils.triangulateShape(contour, []).flat());
   } else {
     for (let i = 1; i < outline.length - 1; i++) indices.push(0, i, i + 1);
   }
-  return solidSurface(outline.flat(), indices, (x, y, z, i) => {
-    const tint = base.clone().lerp(highlight, i === 0 ? .48 : (ribs[i - 1] ?? .28));
-    return tint;
+  return solidSurface(outline.flat(), indices, (x, y, z) => {
+    const striation = .5 + .5 * Math.sin(x * 93 + y * 40 - z * 23);
+    return base.clone().lerp(edge, smoothstep(striation, .36, 1) * .56);
   });
 }
 
-function fishBody(rings, sides, sectionAt, tint) {
+function fishBody(stations, distort, tint) {
+  const rings = 54;
+  const sides = 28;
   const vertices = [];
   const faces = [];
+  const profile = new THREE.CatmullRomCurve3(stations.map(([, top, bottom, width]) => point(top, bottom, width)));
+  const section = point(0, 0, 0);
   for (let i = 0; i <= rings; i++) {
-    const [x, middle, top, bottom, width] = sectionAt(i / rings);
+    const t = i / rings;
+    const along = t * (stations.length - 1);
+    const station = Math.min(Math.floor(along), stations.length - 2);
+    const x = lerp(stations[station][0], stations[station + 1][0], along - station);
+    profile.getPoint(t, section);
     for (let j = 0; j < sides; j++) {
       const a = j / sides * Math.PI * 2;
       const up = Math.cos(a);
-      vertices.push(x, middle + up * (up > 0 ? top - middle : middle - bottom), Math.sin(a) * width);
+      const middle = (section.x + section.y) * .5;
+      const lobe = 1 + distort * Math.sin(a * 3 + x * 11) * Math.sin(t * Math.PI);
+      const y = middle + up * (section.x - middle) * lobe;
+      const z = Math.sin(a) * section.z * lobe + distort * .35 * Math.sin(t * Math.PI * 2);
+      vertices.push(x, y, z);
       if (i < rings) {
         const ring = i * sides;
         const next = (j + 1) % sides;
@@ -121,191 +119,152 @@ function fishBody(rings, sides, sectionAt, tint) {
   return solidSurface(vertices, faces, tint);
 }
 
-function fishModel(skin, finsAndEyes, tail, { rear, height, width, thickness }) {
-  // The seam is painted on the skin in local coordinates. Fins and eyes get a zero mask.
-  for (const geometry of [skin, ...finsAndEyes, ...tail]) {
-    const positions = geometry.attributes.position;
-    const mouth = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
-    if (geometry === skin) {
-      for (let i = 0; i < positions.count; i++) {
-        mouth.setXYZ(i, (positions.getX(i) - rear) / .065, (positions.getY(i) - height) / thickness, positions.getZ(i) / width);
-      }
-    }
-    geometry.setAttribute('fishMouth', mouth);
-  }
-  return { body: join([skin, ...finsAndEyes]), tail: join(tail) };
-}
+const shapes = [
+  {
+    stations: [[-.59,.048,-.047,.048],[-.43,.10,-.10,.088],[-.19,.26,-.205,.165],
+      [.05,.32,-.26,.225],[.25,.284,-.222,.239],[.41,.195,-.183,.196],[.51,.087,-.128,.096],[.52,.019,-.064,.012]],
+    distort: .14,
+    dorsal: [[-.44,.07,0],[-.30,.29,0],[-.26,.23,0],[-.19,.42,0],[-.11,.36,0],[-.04,.51,0],
+      [.01,.39,0],[.062,.43,0],[.12,.29,0]],
+    tail: [[.03,.04,0],[-.17,.15,.018],[-.31,.27,.043],[-.34,.115,.060],[-.30,.065,.052],
+      [-.39,-.02,.057],[-.24,-.09,.016],[-.19,-.18,-.021],[-.05,-.067,0]],
+  },
+  {
+    stations: [[-.59,.036,-.043,.031],[-.43,.12,-.09,.065],[-.29,.26,-.20,.118],[-.12,.36,-.279,.153],
+      [.06,.32,-.30,.189],[.22,.22,-.287,.170],[.36,.12,-.20,.12],[.47,.024,-.123,.053],[.48,-.028,-.059,.009]],
+    distort: .23,
+    dorsal: [[-.50,.05,0],[-.45,.24,0],[-.37,.22,.014],[-.39,.45,.034],[-.28,.36,0],[-.27,.60,.037],
+      [-.16,.41,.05],[-.135,.66,.07],[-.059,.46,.07],[-.015,.52,.08],[.056,.29,0],[.14,.24,0]],
+    tail: [[.031,.034,0],[-.16,.13,.019],[-.37,.33,.035],[-.29,.14,.018],[-.38,.106,.019],
+      [-.18,.010,0],[-.38,-.25,-.035],[-.30,-.12,-.013],[-.17,-.17,-.011],[.035,-.038,0]],
+  },
+  {
+    stations: [[-.59,.027,-.026,.025],[-.44,.049,-.031,.040],[-.25,.049,-.092,.064],[-.04,.097,-.085,.081],
+      [.17,.12,-.107,.094],[.32,.105,-.097,.071],[.46,.055,-.067,.051],[.54,.006,-.046,.041],[.58,-.008,-.026,.008]],
+    distort: .115,
+    dorsal: [[-.52,.032,0],[-.42,.126,.01],[-.38,.080,.018],[-.25,.176,.04],[-.20,.106,.029],[-.11,.145,.015],
+      [-.09,.090,0],[.04,.14,0],[.10,.092,0]],
+    tail: [[.032,.03,0],[-.24,.11,.03],[-.41,.095,.038],[-.49,.031,.065],[-.36,.003,.028],
+      [-.42,-.081,.027],[-.19,-.047,.004],[.03,-.028,0]],
+  },
+];
 
 function fishGeometry(species, index) {
-  if (index === GROUPER) return grouperGeometry(species);
-  const silverside = index === SILVERSIDE;
-  const tint = color(species.body);
-  const dark = color(species.accent);
-  const white = color(silverside ? '#effdff' : '#fff1d4');
-  const top = color(species.fin);
-  const tailTint = color(species.tail);
-  const h = species.profile;
-
-  const body = fishBody(silverside ? 24 : 48, silverside ? 12 : 20, (t) => {
-    const taper = t === 1 ? .035 : .106 + .89 * Math.pow(Math.sin(Math.PI * t), .83) * (.66 + .55 * t);
-    return [-.59 + t * 1.14, 0, h * taper, -h * .86 * taper, species.width * taper];
-  }, (x, y, z) => {
-    const normalized = y / species.profile;
-    let mix = tint.clone().lerp(white, Math.max(0, -normalized) * (index === 3 ? .19 : .35));
-    if (index === 0) {
-      const band = Math.abs(normalized - (.45 + .24 * Math.sin(x * 7.8)));
-      mix.lerp(dark, (1 - clamp((band - .19) * 5.6, 0, 1)) * (x < .38 ? 1 : .38));
-      if (x < -.45) mix.lerp(tailTint, (x + .45) * -4);
-    } else if (index === 1) {
-      mix.lerp(dark, Math.max(0, normalized + .22) * .58);
-      if (x > .17) mix.lerp(dark, Math.max(0, 1 - Math.abs(normalized + .12) * 9) * .56);
-    } else if (index === 2 || index === 4) {
-      const bands = index === 2 ? [[-.46,.047],[-.07,.076],[.29,.063]] : [[-.43,.036],[-.24,.045],[-.06,.053],[.13,.047],[.31,.039]];
-      for (const [center, band] of bands) {
-        const edge = Math.abs(x - center + .052 * Math.cos(normalized * 2.5 + center));
-        if (index === 2) {
-          mix.lerp(dark, 1 - clamp((edge - band - .009) * 90, 0, 1));
-          mix.lerp(white, 1 - clamp((edge - band + .013) * 94, 0, 1));
-        } else {
-          mix.lerp(dark, 1 - clamp((edge - band) * 54, 0, 1));
-        }
-      }
-      if (index === 4) mix.lerp(color('#ebc45b'), Math.max(0, normalized) * .49);
-    } else if (silverside) {
-      const flash = 1 - smoothstep(Math.abs(normalized + .11), .04, .30);
-      mix.lerp(dark, smoothstep(normalized, .12, .77) * .90);
-      mix.lerp(white, flash * .82);
-    } else {
-      mix.lerp(dark, Math.max(0, normalized) * .41);
-    }
-    const pattern = Math.sin(x * 122 + Math.cos(normalized * 63) * 1.6) * Math.sin(normalized * 58) * .035;
-    return mix.multiplyScalar(.97 + pattern + Math.min(.05, Math.abs(z) * .50));
-  });
-  const largeDorsal = index === 3 || index === 0 ? 1.57 : 1.27;
-  const back = fin([[-.045,h*.70,0],[.38,h*.68,0],[.19,h*largeDorsal,0],[.07,h*(largeDorsal-.10),0],[-.10,h*1.16,0],[-.32,h*.78,0],[-.49,h*.34,0]], [.43,.18,.48,.24,.26,.02], top, tint);
-  const vent = fin([[-.12,-h*.60,0],[.14,-h*.61,0],[-.03,-h*1.16,0],[-.23,-h*1.04,0],[-.43,-h*.34,0]], [.40,.15,.38,.04], top, tint);
-  const details = [back, vent];
-  for (const sign of [-1, 1]) {
-    const w = species.width;
-    details.push(
-      fin([[.16,-.027,sign*w*.78],[.20,-.025,sign*w*.81],[-.035,-h*.66,sign*w*1.66],[-.22,-h*.23,sign*w*1.63],[-.10,-.014,sign*w*1.31]], [.5,.10,.22,.58], top, tint),
-      ellipsoid(.367, h*.25, sign*w*.64, .058, .059, .026, silverside ? white : color(index === 2 ? '#f4c18e' : '#d7cf85'), silverside ? 0 : 1),
-      ellipsoid(.379, h*.254, sign*w*.79, .039, .045, .021, color('#08171b'), silverside ? 0 : 1),
-      ellipsoid(.389, h*.288, sign*w*.955, .013, .013, .008, color('#e5f4e8'), 0),
-    );
-  }
-
-  const fork = species.fork;
-  const tail = [fin([[.015,0,0],[.045,h*.17,0],[-.24,h*.92,0],[-.37,h*(index === 1 ? 1.28 : .96),0],[-.35+fork,h*.38,.012],[-.38+fork,0,.015],[-.36+fork,-h*.40,.012],[-.37,-h*(index === 1 ? 1.11 : .84),0],[-.22,-h*.75,0],[.025,-h*.16,0]],
-    [.60,.48,.09,.55,.16,.58,.09,.39,.55], tailTint, white)];
-  if (index === 2) {
-    tail.unshift(fin([[-.27,0,.003],[-.34,h*.87,.004],[-.37,h*.96,.004],[-.42,0,.021],[-.37,-h*.84,.004],[-.32,-h*.69,.005]], [.20,.07,.04,.09,.10], dark, tailTint));
-  }
-  return fishModel(body, details, tail, { rear: silverside ? .37 : .35, height: -h * .075, width: species.width * .92, thickness: h * .024 });
-}
-
-function grouperGeometry(species) {
+  const shape = shapes[index];
   const skin = color(species.body);
-  const bars = color(species.accent);
-  const belly = color('#d5c6a4');
-  const dark = color('#352d28');
-  const finBase = color(species.fin);
-  const finEdge = color('#c2aa76');
+  const accent = color(species.accent);
+  const belly = color(species.belly);
+  const membrane = color(species.fin);
+  const bone = color('#ccc5a1');
+  const pupil = color('#231915');
+  const wound = color('#391f2c');
+  const details = [];
 
-  // Cross sections run from the caudal peduncle to the rounded lower jaw.
-  // Each station defines x, the dorsal and ventral heights, and the half width.
-  const stations = [
-    [-.59, .042, -.043, .039], [-.52, .064, -.055, .052], [-.43, .107, -.075, .080],
-    [-.31, .166, -.115, .115], [-.16, .217, -.153, .145], [-.01, .241, -.179, .165],
-    [.13, .238, -.177, .169], [.26, .204, -.159, .157], [.37, .159, -.140, .138],
-    [.46, .106, -.123, .115], [.525, .050, -.108, .090], [.563, -.004, -.090, .065],
-    [.586, -.037, -.073, .035], [.595, -.053, -.058, .003],
-  ];
-  const profile = new THREE.CatmullRomCurve3(stations.map(([, top, bottom, width]) => point(top, bottom, width)));
-  const section = point(0, 0, 0);
-  const body = fishBody(78, 32, (t) => {
-    const along = t * (stations.length - 1);
-    const i = Math.min(Math.floor(along), stations.length - 2);
-    const x = lerp(stations[i][0], stations[i + 1][0], along - i);
-    profile.getPoint(t, section);
-    return [x, (section.x + section.y) * .5, section.x, section.y, section.z];
-  }, (x, y, z) => {
-    const tone = skin.clone().lerp(belly, smoothstep(-y, .015, .19) * .68);
-    const waviness = Math.sin(y * 22 + x * 11) * .015 + Math.sin(y * 65 - x * 16) * .007;
-    const barsAt = [-.46, -.30, -.14, .015, .17];
-    for (const [i, center] of barsAt.entries()) {
-      const bend = y * (.19 - i * .043) + Math.abs(y - .045) * (i === 2 ? .29 : -.09);
-      const distance = Math.abs(x - center - bend + waviness);
-      tone.lerp(bars, (1 - smoothstep(distance, .027, .059)) * (.57 + i * .032));
+  const body = fishBody(shape.stations, shape.distort, (x, y, z) => {
+    const cell = Math.sin(x * 33 + z * 17) * Math.cos(y * 43 - x * 10)
+      + .45 * Math.sin(x * 71 - y * 81 + z * 42);
+    const discoloration = smoothstep(cell, -.33, .82) * .58;
+    const tint = skin.clone().lerp(belly, smoothstep(-y, 0, .24) * .72).lerp(accent, discoloration);
+    for (let i = 0; i < 3; i++) {
+      const gill = Math.abs(x - (.17 - i * .041 + (y + .03) ** 2 * 1.4 + z * .08));
+      tint.lerp(wound, (1 - smoothstep(gill, .002, .016)) * (1 - smoothstep(Math.abs(y + .04), .045, .15)) * .68);
     }
-    const saddle = 1 - smoothstep(Math.hypot((x + .52) / .081, (y - .05) / .052), .52, 1.0);
-    tone.lerp(dark, saddle * .88);
-    if (x > .21) {
-      const eyeStripe = Math.abs(y - (.075 + (.36 - x) * .37));
-      tone.lerp(bars, (1 - smoothstep(eyeStripe, .012, .043)) * .61);
-      const gill = Math.abs(x - (.238 + (y - .033) ** 2 * 2.35));
-      tone.lerp(dark, (1 - smoothstep(gill, .001, .017)) * (1 - smoothstep(Math.abs(y + .009), .082, .15)) * .36);
+    if (index === RIBWORM) {
+      const rib = smoothstep(Math.cos(x * 72 + y * 34 + Math.abs(z) * 18), .2, .96);
+      tint.lerp(bone, rib * (1 - smoothstep(x, .16, .32)) * .57);
     }
-    const grains = .035 * Math.sin(x * 121 + z * 47) * Math.cos(y * 90 - x * 29);
-    return tone.multiplyScalar(.94 + grains + Math.abs(z) * .32);
+    return tint.multiplyScalar(.94 + .16 * Math.sin(x * 97 - z * 28) * Math.cos(y * 69));
   });
 
-  const dorsal = fin([
-    [-.10, .136, 0], [.289, .180, 0], [.233, .257, 0], [.204, .236, 0], [.181, .293, 0],
-    [.152, .260, 0], [.124, .304, 0], [.095, .267, 0], [.070, .302, 0], [.040, .264, 0],
-    [.014, .289, 0], [-.014, .249, 0], [-.042, .273, 0], [-.072, .226, 0], [-.105, .245, 0],
-    [-.151, .196, 0], [-.205, .230, 0], [-.269, .215, 0], [-.333, .178, 0], [-.381, .114, 0],
-  ], [.28,.63,.24,.72,.24,.73,.25,.72,.24,.65,.23,.51,.23,.39,.24,.48,.45,.30,.12], finBase, finEdge, { triangulateInXY: true });
-  const anal = fin([[-.205,-.104,0], [.022,-.173,0], [-.071,-.226,0], [-.162,-.221,0], [-.225,-.199,0], [-.306,-.125,0], [-.351,-.081,0]], [.31,.61,.42,.26,.19,.12], finBase, finEdge);
-  const details = [dorsal, anal];
-  for (const side of [-1, 1]) {
+  const eye = (x, y, z, size, cloudiness) => {
+    const side = Math.sign(z);
     details.push(
-      fin([[.193,-.047,side*.142],[.158,-.008,side*.151],[.081,-.022,side*.192],[-.019,-.059,side*.211],[-.046,-.095,side*.213],[-.021,-.131,side*.197],[.043,-.152,side*.169],[.104,-.129,side*.151]], [.34,.55,.48,.40,.46,.33,.15], finBase, finEdge),
-      fin([[.145,-.145,side*.062],[.182,-.142,side*.060],[.073,-.240,side*.090],[.018,-.225,side*.092],[-.007,-.192,side*.079]], [.35,.37,.19,.18], finBase, finEdge),
-      ellipsoid(.361,.084,side*.113,.050,.046,.020,dark,2),
-      ellipsoid(.367,.084,side*.126,.039,.037,.013,color('#a57d4d'),2),
-      ellipsoid(.371,.086,side*.137,.026,.026,.010,color('#111a18'),2),
-      ellipsoid(.382,.095,side*.146,.008,.007,.004,color('#e5eee6'),1),
+      ellipsoid(x, y, z, size * 1.19, size * 1.16, size * .70, wound, 2),
+      ellipsoid(x, y, z + side * size * .24, size, size, size * .73, bone.clone().lerp(belly, .28), 2),
+      ellipsoid(x + size * .24, y - size * .18, z + side * size * .90,
+        size * .47, size * .50, size * .16, pupil.clone().lerp(bone, cloudiness)),
+    );
+  };
+  details.push(fin(shape.dorsal, membrane, skin, true));
+
+  if (index === SLAGJAW) {
+    eye(.30, .095, -.211, .102, .19);
+    eye(.29, .138, .198, .062, .05);
+    eye(.41, .086, .153, .037, .52);
+    const jawShade = (x, y, z) => belly.clone().lerp(wound, .18 + .34 * Math.abs(Math.sin(z * 48 + x * 21)));
+    details.push(
+      ellipsoid(.478, -.07, -.02, .100, .091, .158, pupil, 2),
+      ellipsoid(.464, -.162, -.017, .155, .061, .173, jawShade, 2),
+      ellipsoid(.486, .024, -.014, .091, .054, .132, jawShade, 2),
+      fin([[.014,-.123,-.19],[-.24,-.28,-.46],[-.18,-.206,-.37],[-.31,-.23,-.38],[-.21,-.13,-.27]], membrane, belly),
+      fin([[-.012,-.091,.20],[-.25,-.14,.34],[-.22,-.08,.30],[-.05,-.015,.169]], membrane, skin),
+    );
+    for (const [x, y, z, radius] of [[-.12,.163,-.207,.040],[-.17,.11,-.192,.032],[-.08,.13,-.224,.021],
+      [.035,-.132,-.211,.037],[-.06,.196,.18,.034],[.16,-.073,.210,.025]]) {
+      details.push(ellipsoid(x, y, z, radius, radius * .85, radius * .41,
+        (bx, by, bz) => wound.clone().lerp(belly, .22 + .23 * Math.sin(bx * 43 + by * 30 - bz * 40))));
+    }
+    for (let i = 0; i < 9; i++) {
+      const z = -.149 + i * .035;
+      const upper = i % 3 === 1;
+      const length = .033 + .046 * (.5 + .5 * Math.sin(i * 6.4));
+      details.push(colored(new THREE.ConeGeometry(.011 + i % 3 * .003, length, 7)
+        .rotateX(upper ? Math.PI + z : z * 2).rotateZ(-.24 + i * .032)
+        .translate(.595 - Math.abs(z) * .39, upper ? -.012 : -.107, z), bone));
+    }
+  } else if (index === BLISTERBACK) {
+    eye(.27, .068, -.154, .107, .83);
+    eye(.29, .052, .117, .071, .52);
+    eye(.12, .156, .162, .054, .29);
+    eye(.182, .13, .166, .033, .08);
+    details.push(
+      ellipsoid(.415, -.102, .004, .11, .065, .073, wound, 2),
+      ellipsoid(.427, -.15, -.008, .088, .034, .083, belly),
+      fin([[.018,-.10,-.15],[-.22,-.34,-.32],[-.23,-.21,-.285],[-.38,-.269,-.29],[-.25,-.11,-.235]], membrane, skin),
+      fin([[-.035,-.113,.17],[-.24,-.34,.34],[-.19,-.20,.28],[-.32,-.21,.255]], membrane, bone),
+    );
+    for (const [x, y, z, radius] of [[-.19,.20,-.13,.091],[-.05,.269,-.091,.062],[-.28,.152,-.117,.037],
+      [-.14,.116,.18,.070],[-.21,.060,.183,.046],[-.04,.074,.180,.051],[.075,-.19,-.128,.074]]) {
+      details.push(ellipsoid(x, y, z, radius * 1.1, radius, radius * .76,
+        (bx, by, bz) => wound.clone().lerp(belly, .38 + .23 * Math.sin(bx * 42 + by * 27 - bz * 36))));
+    }
+  } else {
+    eye(.39, .028, -.058, .051, .37);
+    eye(.307, .058, .068, .040, .75);
+    details.push(
+      ellipsoid(.479, -.039, .001, .112, .036, .049, wound),
+      fin([[.221,-.069,0],[.48,-.13,.01],[.58,-.067,.012],[.45,-.098,0],[.30,-.053,0]], membrane, bone, true),
+      fin([[.095,-.039,-.065],[-.12,-.18,-.23],[-.10,-.115,-.17],[-.30,-.17,-.15],[-.09,-.047,-.081]], membrane, bone),
+      fin([[.014,-.038,.077],[-.26,-.19,.181],[-.14,-.103,.121],[-.20,-.11,.110]], membrane, belly),
     );
   }
 
-  const tail = fin([
-    [.027,0,0],[.015,.043,0],[-.145,.103,0],[-.228,.130,0],[-.304,.144,0],[-.350,.127,0],
-    [-.380,.083,0],[-.392,.024,0],[-.388,-.046,0],[-.360,-.103,0],[-.303,-.127,0],
-    [-.233,-.113,0],[-.149,-.081,0],[.015,-.037,0],
-  ], [.16,.40,.60,.70,.57,.65,.49,.59,.50,.61,.44,.30,.14], color(species.tail), finEdge);
-  return fishModel(body, details, [tail], { rear: .31, height: -.052, width: .145, thickness: .010 });
+  return { body: join([body, ...details]), tail: join([fin(shape.tail, membrane, belly, true)]) };
 }
 
 const swimPlans = [
-  // Species, population, starting point, bearing, route size along and across the bearing, optional school spacing multiplier.
-  [1, 26, [-2.0, 8.9, 3.2], -.09, 13, 8, 1.22],
-  [0, 8, [7.2, 7.45, 9.3], .30, 12, 7.7, 1.04],
-  [3, 8, [-6.4, 6.4, 11.6], -.62, 9, 5.7, 1.26],
-  [2, 6, [2.8, 4.75, 10.2], .63, 7, 4.5, 1.08],
-  [4, 24, [3.7, 11.55, -3.8], .20, 17, 7, 1.09],
-  [4, 16, [-15, 9.5, -15], -.65, 14, 7, 1.26],
-  [0, 17, [-24, 8.4, 18], 1.88, 14, 7, 1.22],
-  [3, 15, [22, 8.1, -18], .85, 11, 8, 1.08],
-  [1, 14, [25, 12.9, 22], 2.63, 13, 6, 1.06],
-  [2, 12, [-16, 5.6, 32], -.60, 11, 7.5, 1.27],
-  [3, 11, [-12, 9.2, -32], -1.52, 13, 5, 1.18],
-  [4, 9, [26, 11.6, 29], -2.01, 13, 8, 1.17],
-  [2, 9, [22, 5.5, -31], 1.5, 9, 7, 1.17],
-  [GROUPER, 1, [-2.6, 5.9, 12.7], -.62, 7.8, 4.2],
-  [GROUPER, 1, [9.5, 5.8, -2.7], 1.04, 9.6, 5.7],
-  [GROUPER, 1, [-16.4, 5.9, -17.1], 2.55, 7.8, 4.4],
-  [GROUPER, 1, [26.8, 6.1, -22], -.78, 9.8, 7.1],
-  [GROUPER, 1, [-28, 6.1, 24.5], -1.25, 8.7, 4.6],
-  [GROUPER, 1, [13.6, 6.3, 33], .22, 8.9, 5.1],
-  [SILVERSIDE, 16, [-6.5, 11.0, 9.8], .32, 13.8, 8.6, 1.19],
-  [SILVERSIDE, 34, [15, 11.1, -19.6], 2.78, 17.1, 8.9, .88],
-  [SILVERSIDE, 26, [-20.3, 12.2, 29.7], -1.38, 15.5, 7.8, 1.04],
+  // Species, population, origin, bearing, route length and width, then optional shoal spacing and starting phase.
+  [SLAGJAW, 1, [.04, 8.4, 13.0], -.41, 8.6, 5.4, 1, 0],
+  [BLISTERBACK, 4, [4.5, 7.03, 10.1], 2.62, 9, 5.1, .83, 0],
+  [RIBWORM, 12, [-4.9, 11.25, 7.8], .11, 13.8, 7.3, 1.02, 0],
+  [BLISTERBACK, 8, [-11.9, 6.6, -1.9], -.53, 9, 5.7, 1.11],
+  [RIBWORM, 16, [7.3, 10, -7.8], .31, 13, 8, 1.16],
+  [SLAGJAW, 1, [8.5, 5.8, -5.1], 1.04, 9.6, 5.7],
+  [SLAGJAW, 1, [-16.4, 5.9, -17.1], 2.55, 7.8, 4.4],
+  [RIBWORM, 14, [-15, 9.5, -15], -.65, 14, 7, 1.26],
+  [BLISTERBACK, 11, [-24, 8.4, 18], 1.88, 14, 7, 1.22],
+  [BLISTERBACK, 8, [22, 8.1, -18], .85, 11, 8, 1.08],
+  [RIBWORM, 16, [25, 12.9, 22], 2.63, 13, 6, 1.06],
+  [BLISTERBACK, 9, [-16, 5.6, 32], -.60, 11, 7.5, 1.27],
+  [RIBWORM, 12, [-12, 9.2, -32], -1.52, 13, 5, 1.18],
+  [SLAGJAW, 1, [26.8, 6.1, -22], -.78, 9.8, 7.1],
+  [SLAGJAW, 1, [-28, 6.1, 24.5], -1.25, 8.7, 4.6],
+  [SLAGJAW, 1, [13.6, 6.3, 33], .22, 8.9, 5.1],
 ];
 
 const schoolSwim = {
-  routeRise: .77, flutter: 1, minimumSpeed: .6, velocityResponse: 2.6, turnResponse: 7, turnLimit: Infinity,
-  pitchScale: 1, bodySway: .080, tailSwing: .48, tailGlide: 0,
+  routeRise: .88, flutter: 1.65, minimumSpeed: .43, velocityResponse: 2.4, turnResponse: 5, turnLimit: 2.8,
+  pitchScale: .88, bodySway: .105, roll: .24, tailSwing: .59, tailGlide: .37,
 };
 
 function routeTarget(group, time) {
@@ -381,24 +340,20 @@ function steerGroupsApart(groups, offset, relativeVelocity) {
 function createFish(scene, obstacles, random) {
   const batches = fishSpecies.map((species, index) => {
     const model = fishGeometry(species, index);
-    const material = index === SILVERSIDE ? silverMaterial : bodyMaterial;
-    const schoolConfigs = swimPlans.filter(([kind]) => kind === index)
-      .map(([, count, , , , , spacing = 1]) => ({ count, spacing }));
-    const total = schoolConfigs.reduce((sum, { count }) => sum + count, 0);
-    const body = new THREE.InstancedMesh(model.body, material, total);
-    const tail = new THREE.InstancedMesh(model.tail, material, total);
+    const total = swimPlans.filter(([kind]) => kind === index).reduce((sum, [, count]) => sum + count, 0);
+    const body = new THREE.InstancedMesh(model.body, bodyMaterial, total);
+    const tail = new THREE.InstancedMesh(model.tail, bodyMaterial, total);
     for (const mesh of [body, tail]) {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       scene.add(mesh);
     }
-    return { body, tail, schoolConfigs, next: 0 };
+    return { body, tail, next: 0 };
   });
 
-  const groups = swimPlans.map(([kind, , start, bearing, along, across]) => {
+  const groups = swimPlans.map(([kind, count, start, bearing, along, across, spacing = 1, phase]) => {
     const species = fishSpecies[kind];
     const batch = batches[kind];
-    const [{ count, spacing }] = batch.schoolConfigs.splice(Math.floor(random() * batch.schoolConfigs.length), 1);
     const formation = count > 1 ? (species.formation ?? 1) * spacing : 0;
     const swim = species.swim ?? schoolSwim;
     const group = {
@@ -411,7 +366,7 @@ function createFish(scene, obstacles, random) {
       separationRadiusSquared: (species.separationRadius === undefined ? 1.18 : species.separationRadius ** 2) * spacing ** 2,
       maxSpeed: species.speed * 1.62,
       swim, tailFrequency: swim.tailFrequency ?? (5.1 + species.speed * 2),
-      startPhase: lerp(-.55, .55, random()),
+      startPhase: phase ?? lerp(-.55, .55, random()),
       rate: species.speed * .82 / along, along, across, batch, species, fish: [],
     };
     routeTarget(group, 0);
@@ -509,11 +464,11 @@ function createFish(scene, obstacles, random) {
         const position = fish.position;
         const low = seabedHeight(position.x, position.z) + 1.20;
         if (position.y < low + 1.1) move.y += (low + 1.1 - position.y) * 2.3;
-        for (const rock of obstacles) {
-          if (position.y > rock.y + rock.height + .8) continue;
-          const dx = position.x - rock.x;
-          const dz = position.z - rock.z;
-          const range = rock.radius + 1.1;
+        for (const obstacle of obstacles) {
+          if (position.y > obstacle.y + obstacle.height + .8) continue;
+          const dx = position.x - obstacle.x;
+          const dz = position.z - obstacle.z;
+          const range = obstacle.radius + 1.1;
           const distance = Math.hypot(dx, dz);
           if (distance < range) {
             const push = (1 - distance / range) * 3.4;
@@ -549,10 +504,11 @@ function createFish(scene, obstacles, random) {
         }
         fish.pitch = lerp(fish.pitch, Math.atan2(y, horizontalSpeed) * swim.pitchScale, turnBlend);
 
-        const beat = time * group.tailFrequency + fish.phase;
+        const spasm = Math.sin(time * 1.7 + fish.phase);
+        const beat = time * group.tailFrequency + fish.phase + spasm * .72;
         bodyTransform.position.copy(fish.position);
-        // The model faces local +X. World yaw and local pitch keep its dorsal side up.
-        bodyTransform.rotation.set(0, fish.yaw + Math.sin(beat) * swim.bodySway, fish.pitch, 'YXZ');
+        // The model faces local +X, so roll tips the fish around that axis.
+        bodyTransform.rotation.set(spasm * swim.roll, fish.yaw + Math.sin(beat) * swim.bodySway, fish.pitch, 'YXZ');
         bodyTransform.scale.setScalar(fish.size);
         bodyTransform.updateMatrix();
         group.batch.body.setMatrixAt(fish.index, bodyTransform.matrix);
@@ -589,8 +545,8 @@ function starGeometry() {
     faces.push(0, a1, a0, 1, a0 + 2, a1 + 2);
     for (let j = 0; j < 2; j++) faces.push(a0+j, a1+j, a0+j+1, a0+j+1, a1+j, a1+j+1);
   }
-  const salmon = color('#da6447');
-  const gold = color('#ffad76');
+  const salmon = color('#8f595c');
+  const gold = color('#ba9783');
   const parts = [solidSurface(vertices, faces, (x, y, z) => salmon.clone().lerp(gold, clamp(y * 3.2 + Math.sin(x * 63 + z * 29) * .11, 0, 1)))];
   for (let i = 0; i < 5; i++) {
     const angle = i * Math.PI * .4;
@@ -606,10 +562,10 @@ function starGeometry() {
 }
 
 function makeCrabModel() {
-  const shell = color('#bf4d37');
-  const ruddy = color('#e87d54');
-  const pale = color('#f0aa77');
-  const dark = color('#86342a');
+  const shell = color('#75443a');
+  const ruddy = color('#a5664e');
+  const pale = color('#b59a70');
+  const dark = color('#4a3230');
   const crabParts = [
     ellipsoid(0,.19,0,.39,.161,.29,(x,y,z) => shell.clone().lerp(ruddy, (y + Math.sin(x * 37 + z * 22) * .035) * 1.7), 2),
     ellipsoid(0,.12,.077,.31,.099,.24,dark),
@@ -711,7 +667,7 @@ function createBottomLife(scene, random) {
 }
 
 export function createLife(scene, obstacles) {
-  const random = Math.random;
+  const random = randomSource(9137);
   const updateFish = createFish(scene, obstacles, random);
   const updateBottom = createBottomLife(scene, random);
   return (dt, time) => {
