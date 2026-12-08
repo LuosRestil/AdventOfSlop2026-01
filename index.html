@@ -57,9 +57,14 @@
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <div><strong>Aquarium</strong><small>INTERACTIVE HABITAT</small></div>
         </div>
-        <button class="glass guide-toggle" id="guide-toggle" type="button" aria-controls="guide" aria-expanded="false" data-hide-while-swimming>
-          <span class="book-icon" aria-hidden="true"></span> Field guide
-        </button>
+        <div class="topbar-actions">
+          <button class="glass mute-toggle" id="mute-toggle" type="button" data-hide-while-swimming>
+            <span class="music-icon" aria-hidden="true">♪</span><span id="mute-label">Mute</span>
+          </button>
+          <button class="glass guide-toggle" id="guide-toggle" type="button" aria-controls="guide" aria-expanded="false" data-hide-while-swimming>
+            <span class="book-icon" aria-hidden="true"></span> Field guide
+          </button>
+        </div>
       </header>
 
       <aside class="glass guide" id="guide" aria-label="Field guide" data-hide-while-swimming hidden>

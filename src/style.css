@@ -75,17 +75,20 @@ p, h1, h2 { margin: 0; }
   background: rgba(7, 37, 43, .73);
   backdrop-filter: blur(14px);
 }
-.guide-toggle {
+.topbar-actions { display: flex; gap: 8px; }
+.guide-toggle, .mute-toggle {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 42px;
   padding: 11px 16px;
   border-radius: 7px;
   white-space: nowrap;
   font-size: .875rem;
   pointer-events: auto;
 }
-.guide-toggle:hover, .guide-toggle[aria-expanded="true"], .reset:hover { background: #194c52; }
+.guide-toggle:hover, .guide-toggle[aria-expanded="true"], .mute-toggle:hover, .reset:hover { background: #194c52; }
+.music-icon { color: var(--mint); font-size: 1.125rem; line-height: 1; }
 .book-icon { display: inline-block; width: 14px; height: 13px; border: 1px solid var(--mint); border-radius: 2px; position: relative; }
 .book-icon::before { content: ""; width: 1px; background: var(--mint); position: absolute; inset: 0 auto 0 50%; }
 .guide {
@@ -192,9 +195,18 @@ kbd { display: inline-grid; place-items: center; min-width: 21px; height: 23px; 
   .description { max-width: 25ch; }
   .is-swimming .swimming-hint { left: var(--gutter); transform: none; }
 }
-@media (max-width: 375px) {
-  .controls .control:nth-child(2) { display: none; }
+@media (max-width: 500px) {
+  .topbar-actions { gap: 6px; }
+  .guide-toggle, .mute-toggle { gap: 5px; padding-inline: 9px; }
+  .brand { gap: 8px; }
   .brand small { display: none; }
+}
+@media (max-width: 400px) {
+  .music-icon { display: none; }
+}
+@media (max-width: 375px) {
+  .brand-mark { display: none; }
+  .controls .control:nth-child(2) { display: none; }
   .intro h1 { font-size: 3.25rem; }
 }
 @media (pointer: coarse) {

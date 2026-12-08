@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import musicUrl from './audio/reef-at-dusk.flac?url';
 import { createLife, fishSpecies, bottomSpecies } from './life.js';
 import { createReef, HALF_SIZE, seabedHeight, WATER_LEVEL } from './reef.js';
 import './style.css';
@@ -46,6 +47,82 @@ function showNotice(message = '') {
   notice.textContent = message;
   notice.hidden = !message;
 }
+
+const muteToggle = document.querySelector('#mute-toggle');
+const muteLabel = document.querySelector('#mute-label');
+const musicError = 'Music could not play. Select Unmute to try again.';
+let musicMuted = false;
+let musicContext;
+let musicBuffer;
+let musicGain;
+let musicLoading = false;
+
+function setMusicMuted(muted) {
+  musicMuted = muted;
+  muteLabel.textContent = muted ? 'Unmute' : 'Mute';
+  musicGain?.gain.setTargetAtTime(muted ? 0 : 1, musicContext.currentTime, 0.08);
+}
+
+function reportMusicError(error) {
+  console.error(error);
+  setMusicMuted(true);
+  showNotice(musicError);
+}
+
+async function playMusic() {
+  if (musicMuted || musicGain || musicLoading || musicContext.state !== 'running') return;
+  musicLoading = true;
+  try {
+    if (!musicBuffer) {
+      const response = await fetch(musicUrl);
+      if (!response.ok) throw new Error(`Music request failed (${response.status})`);
+      musicBuffer = await musicContext.decodeAudioData(await response.arrayBuffer());
+    }
+    if (musicMuted || musicContext.state !== 'running') return;
+
+    const source = musicContext.createBufferSource();
+    const gain = musicContext.createGain();
+    source.buffer = musicBuffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, musicContext.currentTime, 0.16);
+    source.connect(gain).connect(musicContext.destination);
+    source.start();
+    musicGain = gain;
+  } catch (error) {
+    reportMusicError(error);
+  } finally {
+    musicLoading = false;
+  }
+}
+
+function startMusic(fromGesture = false) {
+  if (musicMuted) return;
+  try {
+    if (!musicContext) {
+      musicContext = new AudioContext({ sampleRate: 24000 });
+      musicContext.addEventListener('statechange', playMusic);
+    }
+    if (fromGesture && musicContext.state !== 'running') {
+      musicContext.resume().then(playMusic, reportMusicError);
+    } else {
+      playMusic();
+    }
+  } catch (error) {
+    reportMusicError(error);
+  }
+}
+
+muteToggle.addEventListener('click', () => {
+  setMusicMuted(!musicMuted);
+  if (notice.textContent === musicError) showNotice();
+  if (!musicMuted) startMusic(true);
+});
+
+// Resume audio before Dive in can consume the user activation for pointer lock.
+document.addEventListener('click', (event) => {
+  if (event.isTrusted && !aquarium.inert && !muteToggle.contains(event.target)) startMusic(true);
+}, { capture: true });
 
 function startAquarium() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -277,6 +354,7 @@ requestAnimationFrame(() => {
       aquarium.removeAttribute('data-loading');
       aquarium.inert = false;
       loadingScreen.hidden = true;
+      startMusic();
     }
   });
 });
