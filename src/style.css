@@ -75,8 +75,7 @@ p, h1, h2 { margin: 0; }
   background: rgba(44, 35, 33, .82);
   backdrop-filter: blur(14px);
 }
-.topbar-actions { display: flex; gap: 8px; }
-.guide-toggle, .mute-toggle {
+.mute-toggle {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -87,32 +86,9 @@ p, h1, h2 { margin: 0; }
   font-size: .875rem;
   pointer-events: auto;
 }
-.guide-toggle:hover, .guide-toggle[aria-expanded="true"], .mute-toggle:hover, .reset:hover { background: #57483e; }
+.mute-toggle:hover, .reset:hover { background: #57483e; }
 .music-icon { color: var(--accent); font-size: 1.125rem; line-height: 1; }
-.book-icon { display: inline-block; width: 14px; height: 13px; border: 1px solid var(--accent); border-radius: 2px; position: relative; }
-.book-icon::before { content: ""; width: 1px; background: var(--accent); position: absolute; inset: 0 auto 0 50%; }
-.guide {
-  position: absolute;
-  z-index: 2;
-  right: var(--gutter);
-  top: clamp(77px, 11vh, 106px);
-  width: min(350px, calc(100vw - 2 * var(--gutter)));
-  max-height: calc(100% - 120px);
-  overflow: auto;
-  padding: 21px 23px;
-  border-radius: 12px;
-  background: rgba(40, 30, 36, .95);
-  box-shadow: 0 15px 45px #170f1555;
-}
-.guide-header { display: flex; align-items: center; justify-content: space-between; }
-.guide h2 { font: 2rem/1.15 Georgia, serif; margin-top: 3px; }
 .icon-button { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 7px; font-size: 1.4rem; line-height: 1; }
-.guide .icon-button { background: transparent; border: 0; }
-.species { padding: 0; margin: 16px 0 0; list-style: none; }
-.species li { display: flex; align-items: center; gap: 13px; padding: 10px 0; border-top: 1px solid var(--edge); }
-.species li strong { display: block; font-size: .9rem; }
-.species li small { display: block; margin-top: 3px; color: var(--muted); font-size: .8rem; }
-.species-swatch { display: block; width: 25px; height: 18px; flex: none; background: var(--swatch); border-radius: 70% 37% 70% 43%; transform: rotate(-10deg); }
 
 .bottom {
   position: absolute;
@@ -196,8 +172,7 @@ kbd { display: inline-grid; place-items: center; min-width: 21px; height: 23px; 
   .is-swimming .swimming-hint { left: var(--gutter); transform: none; }
 }
 @media (max-width: 500px) {
-  .topbar-actions { gap: 6px; }
-  .guide-toggle, .mute-toggle { gap: 5px; padding-inline: 9px; }
+  .mute-toggle { gap: 5px; padding-inline: 9px; }
   .brand { gap: 8px; }
   .brand small { display: none; }
 }
