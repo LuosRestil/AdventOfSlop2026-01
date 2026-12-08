@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import musicUrl from './audio/reef-at-dusk.flac?url';
-import { createLife, fishSpecies, bottomSpecies } from './life.js';
+import { createLife } from './life.js';
 import { createReef, HALF_SIZE, seabedHeight, WATER_LEVEL } from './reef.js';
 import './style.css';
 
@@ -8,41 +8,12 @@ const aquarium = document.querySelector('#aquarium');
 const loadingScreen = document.querySelector('#loading-screen');
 const viewport = document.querySelector('#viewport');
 const dive = document.querySelector('#dive');
-const guide = document.querySelector('#guide');
-const guideToggle = document.querySelector('#guide-toggle');
-const guideClose = document.querySelector('#close-guide');
 const notice = document.querySelector('#notice');
 const depthValue = document.querySelector('#depth-value');
 const depthMarker = document.querySelector('#depth-marker');
 const surfaceControls = aquarium.querySelectorAll('[data-hide-while-swimming]');
 const touch = matchMedia('(pointer: coarse)');
 
-const speciesList = document.querySelector('#species');
-for (const { name, note, swatch } of [...fishSpecies, ...bottomSpecies]) {
-  const row = document.createElement('li');
-  const sample = document.createElement('span');
-  sample.className = 'species-swatch';
-  sample.style.setProperty('--swatch', swatch);
-  sample.setAttribute('aria-hidden', 'true');
-  const label = document.createElement('div');
-  const heading = document.createElement('strong');
-  const detail = document.createElement('small');
-  heading.textContent = name;
-  detail.textContent = note;
-  label.append(heading, detail);
-  row.append(sample, label);
-  speciesList.append(row);
-}
-
-function setGuide(open) {
-  guide.hidden = !open;
-  guideToggle.setAttribute('aria-expanded', String(open));
-  if (open) guideClose.focus();
-  else if (guide.contains(document.activeElement)) guideToggle.focus();
-}
-
-guideToggle.addEventListener('click', () => setGuide(guide.hidden));
-guideClose.addEventListener('click', () => setGuide(false));
 function showNotice(message = '') {
   notice.textContent = message;
   notice.hidden = !message;
@@ -156,7 +127,7 @@ function startAquarium() {
 
   function resetView() {
     camera.position.copy(startPosition);
-    camera.rotation.set(-.180, .022, 0, 'YXZ');
+    camera.rotation.set(-.228, .022, 0, 'YXZ');
     velocity.set(0, 0, 0);
   }
 
@@ -175,7 +146,6 @@ function startAquarium() {
   }
 
   function setSwimming(active, fallback = false) {
-    if (!active && swimming) setGuide(false);
     swimming = active;
     dragMode = active && fallback;
     drag = null;
@@ -262,7 +232,6 @@ function startAquarium() {
   document.addEventListener('keydown', (event) => {
     if (event.code === 'Escape') {
       if (swimming) exitDive();
-      else if (!guide.hidden) setGuide(false);
       return;
     }
     if (!swimming || !swimKeys.has(event.code)) return;
@@ -293,17 +262,17 @@ function startAquarium() {
     wish.multiplyScalar(6.1);
     velocity.lerp(wish, 1 - Math.exp(-dt * 8));
     next.copy(camera.position).addScaledVector(velocity, dt);
-    for (const rock of obstacles) {
-      const bottom = rock.y - rock.height - .30;
-      const top = rock.y + rock.height + .30;
+    for (const obstacle of obstacles) {
+      const bottom = obstacle.y - obstacle.height - .30;
+      const top = obstacle.y + obstacle.height + .30;
       if (next.y < bottom || next.y > top) continue;
-      const dx = next.x - rock.x;
-      const dz = next.z - rock.z;
+      const dx = next.x - obstacle.x;
+      const dz = next.z - obstacle.z;
       const distance = Math.hypot(dx, dz);
-      const radius = rock.radius + .32;
+      const radius = obstacle.radius + .32;
       if (distance > .001 && distance < radius) {
-        next.x = rock.x + dx * radius / distance;
-        next.z = rock.z + dz * radius / distance;
+        next.x = obstacle.x + dx * radius / distance;
+        next.z = obstacle.z + dz * radius / distance;
       }
     }
     next.x = clamp(next.x, -HALF_SIZE + .38, HALF_SIZE - .38);

@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Swim through a living, interactive coral reef.">
-    <meta name="theme-color" content="#073544">
-    <title>Living Reef · Interactive Aquarium</title>
+    <meta name="description" content="Dive through murky water, bleached coral, and rusted debris in an interactive aquarium.">
+    <meta name="theme-color" content="#292b20">
+    <title>Fouled Reef · Interactive Aquarium</title>
     <style>
-      html, body { margin: 0; background: #073544; }
+      html, body { margin: 0; background: #292b20; }
       #aquarium[data-loading] { visibility: hidden; }
       #loading-screen:not([hidden]) {
         position: fixed;
@@ -16,8 +16,8 @@
         display: grid;
         place-items: center;
         text-align: center;
-        color: #f4fbf7;
-        background: radial-gradient(ellipse at 50% 24%, #146579, #073544 57%, #051f2b);
+        color: #f2e9d8;
+        background: radial-gradient(ellipse at 50% 24%, #57583b, #292b20 57%, #221b22);
         font: 1rem/1.4 "Helvetica Neue", Arial, sans-serif;
       }
       .loading-spinner {
@@ -25,13 +25,13 @@
         width: 42px;
         height: 42px;
         margin: 0 auto 19px;
-        border: 1px solid #c2f0d950;
+        border: 1px solid #d1c29150;
         border-radius: 50%;
-        border-top-color: #c2f0d9;
+        border-top-color: #d1c291;
         animation: reef-loading 1.3s linear infinite;
       }
       .loading-title { margin: 0; font: 400 clamp(2.8rem, 7vw, 5rem)/1.02 Georgia, serif; letter-spacing: -.06em; }
-      .loading-status, .loading-noscript { margin: 10px 0 0; color: #c5e5df; }
+      .loading-status, .loading-noscript { margin: 10px 0 0; color: #d6c9ad; }
       @keyframes reef-loading { to { transform: rotate(1turn); } }
       @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
     </style>
@@ -40,7 +40,7 @@
     <div id="loading-screen">
       <div>
         <span class="loading-spinner" aria-hidden="true"></span>
-        <p class="loading-title">Living Reef</p>
+        <p class="loading-title">Fouled Reef</p>
         <p class="loading-status" role="status">Loading reef…</p>
         <noscript>
           <style>.loading-spinner, .loading-status { display: none; }</style>
@@ -55,33 +55,20 @@
       <header class="topbar">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-          <div><strong>Aquarium</strong><small>INTERACTIVE HABITAT</small></div>
+          <div><strong>Aquarium</strong><small>POLLUTED HABITAT</small></div>
         </div>
-        <div class="topbar-actions">
-          <button class="glass mute-toggle" id="mute-toggle" type="button" data-hide-while-swimming>
-            <span class="music-icon" aria-hidden="true">♪</span><span id="mute-label">Mute</span>
-          </button>
-          <button class="glass guide-toggle" id="guide-toggle" type="button" aria-controls="guide" aria-expanded="false" data-hide-while-swimming>
-            <span class="book-icon" aria-hidden="true"></span> Field guide
-          </button>
-        </div>
+        <button class="glass mute-toggle" id="mute-toggle" type="button" data-hide-while-swimming>
+          <span class="music-icon" aria-hidden="true">♪</span><span id="mute-label">Mute</span>
+        </button>
       </header>
-
-      <aside class="glass guide" id="guide" aria-label="Field guide" data-hide-while-swimming hidden>
-        <div class="guide-header">
-          <div><p class="eyebrow">MARINE LIFE</p><h2>Field guide</h2></div>
-          <button class="icon-button" id="close-guide" type="button" aria-label="Close field guide">×</button>
-        </div>
-        <ul class="species" id="species"></ul>
-      </aside>
 
       <div class="reticle" aria-hidden="true"></div>
       <p class="notice" id="notice" role="status" hidden></p>
 
       <div class="bottom">
         <section class="intro" aria-labelledby="reef-title" data-hide-while-swimming>
-          <h1 id="reef-title">Living Reef</h1>
-          <p class="description">Explore a coral reef teeming with life.</p>
+          <h1 id="reef-title">Fouled Reef</h1>
+          <p class="description">Dive among bleached coral, rusted drums, and the mutants that moved in.</p>
           <button class="dive" id="dive" type="button" disabled><span class="dive-icon" aria-hidden="true"></span> Dive in</button>
         </section>
 

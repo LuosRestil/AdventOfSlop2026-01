@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addDebris } from './debris.js';
 
 export const HALF_SIZE = 50;
 export const WATER_LEVEL = 20;
@@ -51,24 +52,18 @@ function sandMaterial(time) {
           return mix(mix(sandHash(i),sandHash(i+vec2(1,0)),f.x),
                      mix(sandHash(i+vec2(0,1)),sandHash(i+vec2(1,1)),f.x),f.y);
         }
-        float caustic(vec2 p, float t) {
-          vec2 flow=vec2(sin(p.y*1.4+t*.75),cos(p.x*1.8-t*.55));
-          vec2 q=p+flow*.39;
-          float a=sin(q.x*2.1+q.y*1.15-t*.48);
-          float b=sin(q.y*2.46-q.x*.79+t*.63);
-          float c=sin(q.x*1.44-q.y*2.3-t*.32);
-          return pow(clamp(1.-abs(a+b*.65+c*.51),0.,1.),5.);
-        }
       `)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 p=reefPosition.xz;
-        float wave=p.y*4.9+p.x*1.5+sin(p.x*.62+p.y*.23)*2.4+sandNoise(p*.63)*2.4;
-        float ripple=sin(wave)*.50+sin(wave*2.)*.20;
-        float detail=(sandNoise(p*12.)-.5)*.28 + (sandNoise(p*2.1)-.5)*.28 + ripple*.22;
-        float edgeFade=1.-smoothstep(13.,49.,vViewPosition.z);
-        diffuseColor.rgb *= 1.0+detail*(.33+edgeFade*.67);
-        float gleam=caustic(p*.60,reefTime)+caustic(p*.37+6.,-reefTime*.69)*.38;
-        diffuseColor.rgb += vec3(.095,.15,.135)*gleam*(.26+edgeFade*.74);
+        float grain = sandNoise(p * 13.);
+        float bed = sandNoise(p * .32) * .6 + sandNoise(p * 1.2) * .26 + sandNoise(p * 4.1) * .14;
+        float muck = smoothstep(.39, .66, bed);
+        float edgeFade = 1. - smoothstep(13., 44., vViewPosition.z);
+        diffuseColor.rgb *= .82 + grain * .36 * edgeFade;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.053,.025,.047) * (.74 + grain * .45), muck * .80);
+        float oilEdge = (1. - smoothstep(.023,.096,abs(bed - .55))) * sandNoise(p * .7);
+        float sheen = .56 + .44 * sin(p.x * .72 + p.y * .53 + reefTime * .48);
+        diffuseColor.rgb += vec3(.035,.025,.018) * oilEdge * sheen * edgeFade;
       `);
   };
   return material;
@@ -80,15 +75,15 @@ function addSand(scene, time) {
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
   const tone = new THREE.Color();
-  const beige = new THREE.Color('#bba984');
-  const mineral = new THREE.Color('#657f76');
+  const silt = new THREE.Color('#77604b');
+  const sediment = new THREE.Color('#575137');
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const z = position.getZ(i);
     position.setY(i, seabedHeight(x, z));
     const mix = .30 + .19 * Math.sin(x * .28 + z * .2) * Math.cos(z * .25)
       + .14 * Math.sin(x * .7 + Math.cos(z * .44));
-    tone.copy(beige).lerp(mineral, mix).toArray(colors, i * 3);
+    tone.copy(silt).lerp(sediment, mix).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
@@ -96,8 +91,8 @@ function addSand(scene, time) {
 }
 
 function addWater(scene, time) {
-  const mist = new THREE.Color('#247c8f');
-  scene.fog = new THREE.FogExp2(mist, .035);
+  const mist = new THREE.Color('#4d563a');
+  scene.fog = new THREE.FogExp2(mist, .059);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(92, 32, 18),
     new THREE.ShaderMaterial({
@@ -121,13 +116,15 @@ function addWater(scene, time) {
           float sun=max(0.,dot(d,light));
           float height=smoothstep(-.26,.84,d.y);
           float dark=smoothstep(-.55,-.05,d.y);
-          vec3 color=mix(mist*.36,mist,dark);
-          color=mix(color,vec3(.031,.31,.43),height*.47);
-          color+=vec3(.064,.23,.20)*pow(sun,11.)*height;
+          vec3 color=mix(vec3(.028,.016,.027),mist,dark);
+          color=mix(color,vec3(.175,.181,.082),height*.70);
+          color+=vec3(.126,.112,.036)*pow(sun,9.)*height;
           float bearing=atan(d.x-light.x*.47, -d.z+.06);
           float wave=sin(bearing*37.+d.y*7.+reefTime*.27)+.62*sin(bearing*63.-d.y*6.-reefTime*.22);
           float shafts=pow(clamp(wave*.62,0.,1.),3.);
-          color+=vec3(.055,.18,.16)*shafts*pow(sun,7.)*smoothstep(-.20,.56,d.y);
+          float cloud=.5+.5*sin(d.x*22.+d.y*14.+sin(d.z*18.-d.x*12.));
+          color=mix(color,vec3(.104,.058,.082),cloud*.22);
+          color+=vec3(.078,.074,.028)*shafts*pow(sun,7.)*smoothstep(-.20,.56,d.y);
           gl_FragColor=vec4(color,1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -144,7 +141,7 @@ function addWater(scene, time) {
     new THREE.ShaderMaterial({
       depthWrite: false,
       transparent: true,
-      uniforms: { reefTime: time, mist: { value: mist } },
+      uniforms: { reefTime: time },
       vertexShader: `
         varying vec3 world;
         void main() {
@@ -154,7 +151,6 @@ function addWater(scene, time) {
       `,
       fragmentShader: `
         uniform float reefTime;
-        uniform vec3 mist;
         varying vec3 world;
         float water(vec2 p, float t) {
           vec2 q=p+vec2(sin(p.y*.85+t*.5),cos(p.x*1.12-t*.5))*.62;
@@ -171,11 +167,13 @@ function addWater(scene, time) {
           vec3 look=normalize(cameraPosition-world);
           float glimmer=pow(max(dot(reflect(normalize(vec3(.23,.88,-.42)),n),look),0.),8.);
           float lines=pow(1.-min(1.,abs(waves)),8.);
-          vec3 color=mix(vec3(.035,.30,.40),vec3(.37,.82,.77),clamp(glimmer*.86+lines*.21,0.,1.));
+          float film=smoothstep(-.65,.9,sin(p.x*.31+p.y*.26+waves*.4)+sin(p.y*.62-p.x*.23)*.6);
+          vec3 color=mix(vec3(.119,.132,.062),vec3(.122,.072,.098),film*.65);
+          color+=vec3(.18,.145,.058)*(glimmer*.54+lines*.14);
           float range=distance(world,cameraPosition);
           float edge=max(abs(world.x),abs(world.z));
           float alpha=(1.-smoothstep(20.,69.,range))*(1.-smoothstep(43.,50.,edge));
-          gl_FragColor=vec4(color,alpha*.89);
+          gl_FragColor=vec4(color,alpha*.75);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
@@ -185,7 +183,7 @@ function addWater(scene, time) {
   surface.position.y = WATER_LEVEL;
   scene.add(surface);
 
-  // Soft shafts in world space cross the foreground as the viewer swims.
+  // Weak shafts catch suspended silt as the viewer swims.
   const beams = new THREE.PlaneGeometry(1, 1);
   const beamMaterial = new THREE.ShaderMaterial({
     transparent: true,
@@ -213,7 +211,7 @@ function addWater(scene, time) {
         soft*=smoothstep(0.,.24,coords.y)*(1.-smoothstep(.86,1.,coords.y));
         soft*=.67+.33*sin(reefTime*.65+world.x*.5+coords.y*18.);
         soft*=1.-smoothstep(18.,60.,distance(world,cameraPosition));
-        gl_FragColor=vec4(.30,.71,.64,soft*.105);
+        gl_FragColor=vec4(.60,.56,.28,soft*.066);
       }
     `
   });
@@ -239,8 +237,8 @@ function stoneGeometry(seed) {
   const geometry = new THREE.IcosahedronGeometry(1, 2);
   const position = geometry.attributes.position;
   const colors = new Float32Array(position.count * 3);
-  const rock = new THREE.Color('#59615b');
-  const lichen = new THREE.Color('#788371');
+  const rock = new THREE.Color('#50434a');
+  const lichen = new THREE.Color('#666545');
   const tone = new THREE.Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
@@ -275,22 +273,21 @@ function instances(scene, geometry, material, data) {
 const at = (x, y, z) => new THREE.Vector3(x, y, z);
 const angleY = (angle) => new THREE.Quaternion().setFromAxisAngle(Y, angle);
 
-function addFlora(scene, time) {
+function addFlora(scene, time, shadows) {
   const random = randomSource(20932);
   const stones = [[], [], []];
   const obstacles = [];
-  const shadows = [];
   const branches = [];
   const buds = [];
   const spongeTubes = [];
   const leaves = { position: [], color: [], bend: [], index: [] };
 
-  const rocks = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 17, specular: 0x405e54 });
-  const coral = new THREE.MeshPhongMaterial({ shininess: 21, specular: 0x624f49 });
-  const sponges = new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, shininess: 11 });
-  const stoneColors = ['#d0d1c1', '#d7cfb4', '#9ea7a0', '#e1c7ba'];
-  const coralColors = ['#fa7864', '#f19b70', '#d77899', '#a174bc', '#f1bd71', '#d45d73', '#ee8d82'];
-  const kelpColors = ['#386e42', '#598d47', '#2f8564', '#7c9f50', '#1c6c5c'];
+  const rocks = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 10, specular: 0x3e3630 });
+  const coral = new THREE.MeshPhongMaterial({ shininess: 8, specular: 0x4b4038 });
+  const sponges = new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, shininess: 9, specular: 0x453139 });
+  const stoneColors = ['#b6a28f', '#bdaba3', '#888179', '#a898ab'];
+  const coralColors = ['#cfc5a8', '#9e937e', '#b7ada3', '#7e6a77', '#b9ae89', '#cbc2b3', '#9c8590'];
+  const kelpColors = ['#494524', '#5d582b', '#454226', '#656138', '#403442'];
 
   function stone(x, z, width, height, depth, prominent = false) {
     const y = seabedHeight(x, z);
@@ -320,15 +317,21 @@ function addFlora(scene, time) {
     const angle = random() * Math.PI * 2;
     const axis = at(Math.cos(angle), 0, Math.sin(angle));
     const side = at(-axis.z, 0, axis.x);
-    const growingTip = tint.clone().lerp(new THREE.Color('#ffe2be'), .43);
-    const baseTint = tint.clone().multiplyScalar(.58);
+    const bareTip = tint.clone().lerp(new THREE.Color('#e1dbc0'), .61);
+    const baseTint = tint.clone().lerp(new THREE.Color('#554b3b'), .57);
 
     function grow(start, end, depth, radius) {
-      const color = baseTint.clone().lerp(tint, .37 + .18 * (3 - depth));
+      const stain = .5 + .5 * Math.sin(end.x * 9 + end.y * 5 + end.z * 12);
+      const color = baseTint.clone().lerp(tint, .26 + .17 * (3 - depth) + stain * .3);
       branch(start, end, radius, color);
-      const tipSize = radius * .77;
-      buds.push({ position: end, scale: at(tipSize, tipSize, tipSize), rotation: angleY(0), color: depth ? color : growingTip });
-      if (!depth) return;
+      const tipSize = radius * .72;
+      if (depth > 0) buds.push({ position: end, scale: at(tipSize, tipSize, tipSize), rotation: angleY(0), color });
+      else {
+        buds.push({ position: end, scale: at(tipSize, tipSize * .46, tipSize), rotation: angleY(0), color: bareTip });
+        return;
+      }
+      const truncated = Math.sin(end.x * 18 + end.z * 11) > .23;
+      if (depth <= 2 && truncated) return;
       for (let i = 0; i < (depth === 3 ? 3 : 2); i++) {
         const reach = size * (.11 + depth * .069) * (.7 + random() * .57);
         const slope = fan ? (i % 2 ? -1 : 1) * (.63 + random() * .6) : Math.cos(random() * Math.PI * 2);
@@ -338,7 +341,7 @@ function addFlora(scene, time) {
       }
     }
 
-    const stems = fan ? 4 : 3 + Math.floor(random() * 3);
+    const stems = fan ? 4 : 3 + Math.floor(random() * 2);
     for (let i = 0; i < stems; i++) {
       const spread = (i / (stems - 1) - .5) * size;
       const start = base.clone().addScaledVector(axis, spread * .15);
@@ -367,7 +370,7 @@ function addFlora(scene, time) {
   function seaweed(x, z, size) {
     const y = seabedHeight(x, z) - .045;
     const baseColor = new THREE.Color(kelpColors[Math.floor(random() * kelpColors.length)]);
-    const leafTip = new THREE.Color('#a2b866');
+    const leafTip = new THREE.Color('#796143');
     const blades = 5 + Math.floor(random() * 5);
     for (let j = 0; j < blades; j++) {
       const angle = random() * Math.PI * 2;
@@ -381,7 +384,8 @@ function addFlora(scene, time) {
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const spread = Math.pow(t, 1.46) * lean;
-        const taper = Math.pow(Math.sin(Math.PI * t), .68) * (1 - t * .37) + .012;
+        const fray = 1 - Math.max(0, Math.sin(t * 34 + j * 3)) * t * .57;
+        const taper = Math.pow(Math.sin(Math.PI * t), .68) * (1 - t * .37) * fray + .012;
         const phi = angle + twist * t + Math.sin(t * 3) * .27;
         for (let edge = -1; edge <= 1; edge++) {
           const offset = width * taper * edge;
@@ -425,7 +429,7 @@ function addFlora(scene, time) {
     }
   }
 
-  // The entrance looks down an open sand channel with reef structure on both sides.
+  // The entrance looks down an silt channel with reef structure on both sides.
   for (const [x, z, size, palette, fan] of [[-7.4,12.6,2.15,0,false],[-7.3,8.1,2.6,2,true],[6.2,11,2.7,5,false],[9.2,10.7,2.1,0,true],[4.8,3.4,1.8,4,false],[-4.6,4.3,1.55,3,true],[10,-1,2.2,2,true]]) {
     branchingCoral(x, z, size, palette, fan);
   }
@@ -465,7 +469,6 @@ function addFlora(scene, time) {
       `);
   };
   scene.add(new THREE.Mesh(kelp, kelpMaterial));
-  addShadows(scene, shadows);
   return obstacles;
 }
 
@@ -521,7 +524,7 @@ function addShadows(scene, stamps) {
       varying float range;
       void main() {
         float shade=1.-smoothstep(.12,1.,length(local));
-        gl_FragColor=vec4(.025,.10,.095,shade*alpha*(1.-smoothstep(11.,45.,range)));
+        gl_FragColor=vec4(.088,.059,.070,shade*alpha*(1.-smoothstep(11.,35.,range)));
       }
     `
   }));
@@ -532,8 +535,14 @@ function addMotes(scene, time) {
   const random = randomSource(1749);
   const positions = [];
   const seeds = [];
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 2300; i++) {
     positions.push((random() - .5) * 99, random() * 19 + .4, (random() - .5) * 99);
+    seeds.push(random());
+  }
+  for (let i = 0; i < 450; i++) {
+    const x = (random() - .5) * 24;
+    const z = 2 + random() * 24;
+    positions.push(x, seabedHeight(x, z) + .3 + random() ** 1.8 * 11, z);
     seeds.push(random());
   }
   const geometry = new THREE.BufferGeometry();
@@ -542,7 +551,6 @@ function addMotes(scene, time) {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
     uniforms: { reefTime: time },
     vertexShader: `
       uniform float reefTime;
@@ -554,12 +562,11 @@ function addMotes(scene, time) {
         p.x+=sin(reefTime*.19+seed*26.)*.45;
         p.z+=cos(reefTime*.21+seed*38.)*.38;
         type=step(.974,seed);
-        if(type>.5) p.y=mod(p.y+reefTime*(.39+seed*.28),19.5);
-        else p.y+=sin(reefTime*.47+seed*38.)*.26;
+        p.y+=sin(reefTime*.41+seed*38.)*.26;
         vec4 mv=modelViewMatrix*vec4(p,1.);
         float range=-mv.z;
         light=(1.-smoothstep(6.,37.,range))*(.48+seed*.46)*smoothstep(.7,2.8,range);
-        gl_PointSize=clamp((13.+seed*18.+type*62.)/max(1.,range),1.1,9.);
+        gl_PointSize=clamp((18.+seed*20.+type*58.)/max(1.,range),1.15,9.);
         gl_Position=projectionMatrix*mv;
       }
     `,
@@ -569,8 +576,9 @@ function addMotes(scene, time) {
       void main() {
         float r=length(gl_PointCoord-.5)*2.;
         float mote=1.-smoothstep(.05,1.,r);
-        float bubble=(1.-smoothstep(.64,1.,r))*smoothstep(.25,.68,r);
-        gl_FragColor=vec4(.62,.89,.81, mix(mote,bubble,type)*light*(.55+type*.24));
+        float fleck=(1.-smoothstep(.11,1.,r))*smoothstep(-.31,.18,gl_PointCoord.x-gl_PointCoord.y);
+        vec3 silt=mix(vec3(.59,.55,.35),vec3(.22,.15,.15),type);
+        gl_FragColor=vec4(silt,mix(mote,fleck,type)*light*(.69+type*.22));
       }
     `
   });
@@ -578,17 +586,19 @@ function addMotes(scene, time) {
 }
 
 export function createReef(scene, time) {
-  scene.add(new THREE.HemisphereLight(0xc1f9f8, 0x718a7c, 2.08));
-  const sun = new THREE.DirectionalLight(0xffedce, 2.36);
+  scene.add(new THREE.HemisphereLight(0xd5d3a0, 0x74606a, 1.94));
+  const sun = new THREE.DirectionalLight(0xf0dfaa, 2.13);
   sun.position.set(-11, 25, -8);
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0x66d7f0, .51);
+  const fill = new THREE.DirectionalLight(0xd495d6, 1.14);
   fill.position.set(8, 4, 16);
   scene.add(fill);
 
   addSand(scene, time);
   const updateWater = addWater(scene, time);
-  const obstacles = addFlora(scene, time);
+  const debris = addDebris(scene, seabedHeight, randomSource(64281));
+  const obstacles = addFlora(scene, time, debris.shadows);
+  addShadows(scene, debris.shadows);
   addMotes(scene, time);
-  return { obstacles, updateWater };
+  return { obstacles: [...obstacles, ...debris.obstacles], updateWater };
 }
