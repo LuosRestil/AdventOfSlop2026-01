@@ -13,8 +13,6 @@ const guideClose = document.querySelector('#close-guide');
 const notice = document.querySelector('#notice');
 const depthValue = document.querySelector('#depth-value');
 const depthMarker = document.querySelector('#depth-marker');
-const controlsToggle = document.querySelector('#controls-toggle');
-const controls = document.querySelector('#control-readout');
 const touch = matchMedia('(pointer: coarse)');
 
 const speciesList = document.querySelector('#species');
@@ -43,11 +41,6 @@ function setGuide(open) {
 
 guideToggle.addEventListener('click', () => setGuide(guide.hidden));
 guideClose.addEventListener('click', () => setGuide(false));
-controlsToggle.addEventListener('click', () => {
-  controls.hidden = !controls.hidden;
-  controlsToggle.setAttribute('aria-expanded', String(!controls.hidden));
-});
-
 function showNotice(message = '') {
   notice.textContent = message;
   notice.hidden = !message;

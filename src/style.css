@@ -121,13 +121,11 @@ p, h1, h2 { margin: 0; }
   pointer-events: none;
 }
 .intro { grid-column: 1 / -1; text-shadow: 0 2px 24px #03202980; }
-.habitat-size { display: flex; align-items: center; gap: 9px; }
-.habitat-size span { width: 6px; height: 6px; background: #a8f1cb; border-radius: 50%; box-shadow: 0 0 12px #9cf7cd80; }
 .intro h1 { margin: 6px 0 7px; font: 400 clamp(3.75rem, 8.4vw, 8.9rem)/.98 Georgia, "Times New Roman", serif; letter-spacing: -.065em; }
 .description { font-size: clamp(1rem, 1.25vw, 1.2rem); color: #d5e8e4; }
-.intro-actions { display: flex; gap: 18px; align-items: center; margin-top: 23px; }
-.intro-actions button, .instrument button { pointer-events: auto; }
+.dive, .instrument button { pointer-events: auto; }
 .dive {
+  margin-top: 23px;
   border: 1px solid #d2f9e4;
   border-radius: 7px;
   padding: 12px 19px;
@@ -145,8 +143,6 @@ p, h1, h2 { margin: 0; }
 .dive:hover { background: #e8fff0; }
 .dive-icon { position: relative; width: 13px; height: 13px; border: 1px solid currentColor; border-radius: 50%; }
 .dive-icon::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: currentColor; }
-.instruction { color: #d5e8e4; padding: 5px 0; border: 0; border-bottom: 1px solid #a8c7c286; background: transparent; font-size: .875rem; }
-
 .controls { display: flex; justify-self: start; gap: 15px; padding: 10px 12px; border-radius: 8px; }
 .control { display: flex; gap: 8px; align-items: center; border-left: 1px solid var(--edge); padding-left: 15px; }
 .control:first-child { border: 0; padding-left: 0; }
@@ -193,7 +189,6 @@ kbd { display: inline-grid; place-items: center; min-width: 21px; height: 23px; 
 }
 @media (pointer: coarse) {
   .controls { display: none; }
-  .intro-actions .instruction { display: none; }
   .is-swimming .swimming-hint { display: none; }
   .is-swimming .touch-controls { display: flex; position: absolute; left: var(--gutter); right: var(--gutter); bottom: 88px; justify-content: space-between; align-items: end; pointer-events: none; }
   .touch-controls button { pointer-events: auto; touch-action: none; }
