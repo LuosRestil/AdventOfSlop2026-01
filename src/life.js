@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HALF_SIZE, WATER_LEVEL, randomSource, seabedHeight } from './reef.js';
+import { HALF_SIZE, WATER_LEVEL, seabedHeight } from './reef.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const color = (value) => new THREE.Color(value);
@@ -85,12 +85,15 @@ function solidSurface(vertices, faces, tint) {
   return colored(geometry, tint);
 }
 
-function fin(outline, ribs, base, highlight) {
-  const [root, ...edge] = outline;
-  const vertices = [...root, ...edge.flat()];
-  const indices = [];
-  for (let i = 1; i < edge.length; i++) indices.push(0, i, i + 1);
-  return solidSurface(vertices, indices, (x, y, z, i) => {
+function fin(outline, ribs, base, highlight, { triangulateInXY = false } = {}) {
+  let indices = [];
+  if (triangulateInXY) {
+    const contour = outline.map(([x, y]) => new THREE.Vector2(x, y));
+    indices = THREE.ShapeUtils.triangulateShape(contour, []).flat();
+  } else {
+    for (let i = 1; i < outline.length - 1; i++) indices.push(0, i, i + 1);
+  }
+  return solidSurface(outline.flat(), indices, (x, y, z, i) => {
     const tint = base.clone().lerp(highlight, i === 0 ? .48 : (ribs[i - 1] ?? .28));
     return tint;
   });
@@ -252,7 +255,7 @@ function grouperGeometry(species) {
     [.152, .260, 0], [.124, .304, 0], [.095, .267, 0], [.070, .302, 0], [.040, .264, 0],
     [.014, .289, 0], [-.014, .249, 0], [-.042, .273, 0], [-.072, .226, 0], [-.105, .245, 0],
     [-.151, .196, 0], [-.205, .230, 0], [-.269, .215, 0], [-.333, .178, 0], [-.381, .114, 0],
-  ], [.28,.63,.24,.72,.24,.73,.25,.72,.24,.65,.23,.51,.23,.39,.24,.48,.45,.30,.12], finBase, finEdge);
+  ], [.28,.63,.24,.72,.24,.73,.25,.72,.24,.65,.23,.51,.23,.39,.24,.48,.45,.30,.12], finBase, finEdge, { triangulateInXY: true });
   const anal = fin([[-.205,-.104,0], [.022,-.173,0], [-.071,-.226,0], [-.162,-.221,0], [-.225,-.199,0], [-.306,-.125,0], [-.351,-.081,0]], [.31,.61,.42,.26,.19,.12], finBase, finEdge);
   const details = [dorsal, anal];
   for (const side of [-1, 1]) {
@@ -275,29 +278,29 @@ function grouperGeometry(species) {
 }
 
 const swimPlans = [
-  // Species, population, starting point, bearing, route size along and across the bearing.
-  [1, 21, [-2.0, 8.9, 3.2], -.09, 13, 8],
-  [0, 13, [7.2, 7.45, 9.3], .30, 12, 7.7],
-  [3, 11, [-6.4, 6.4, 11.6], -.62, 9, 5.7],
-  [2, 9, [2.8, 4.75, 10.2], .63, 7, 4.5],
-  [4, 19, [3.7, 11.55, -3.8], .20, 17, 7],
-  [4, 17, [-15, 9.5, -15], -.65, 14, 7],
-  [0, 12, [-24, 8.4, 18], 1.88, 14, 7],
-  [3, 11, [22, 8.1, -18], .85, 11, 8],
-  [1, 19, [25, 12.9, 22], 2.63, 13, 6],
-  [2, 10, [-16, 5.6, 32], -.60, 11, 7.5],
-  [3, 12, [-12, 9.2, -32], -1.52, 13, 5],
-  [4, 13, [26, 11.6, 29], -2.01, 13, 8],
-  [2, 8, [22, 5.5, -31], 1.5, 9, 7],
+  // Species, population, starting point, bearing, route size along and across the bearing, optional school spacing multiplier.
+  [1, 26, [-2.0, 8.9, 3.2], -.09, 13, 8, 1.22],
+  [0, 8, [7.2, 7.45, 9.3], .30, 12, 7.7, 1.04],
+  [3, 8, [-6.4, 6.4, 11.6], -.62, 9, 5.7, 1.26],
+  [2, 6, [2.8, 4.75, 10.2], .63, 7, 4.5, 1.08],
+  [4, 24, [3.7, 11.55, -3.8], .20, 17, 7, 1.09],
+  [4, 16, [-15, 9.5, -15], -.65, 14, 7, 1.26],
+  [0, 17, [-24, 8.4, 18], 1.88, 14, 7, 1.22],
+  [3, 15, [22, 8.1, -18], .85, 11, 8, 1.08],
+  [1, 14, [25, 12.9, 22], 2.63, 13, 6, 1.06],
+  [2, 12, [-16, 5.6, 32], -.60, 11, 7.5, 1.27],
+  [3, 11, [-12, 9.2, -32], -1.52, 13, 5, 1.18],
+  [4, 9, [26, 11.6, 29], -2.01, 13, 8, 1.17],
+  [2, 9, [22, 5.5, -31], 1.5, 9, 7, 1.17],
   [GROUPER, 1, [-2.6, 5.9, 12.7], -.62, 7.8, 4.2],
   [GROUPER, 1, [9.5, 5.8, -2.7], 1.04, 9.6, 5.7],
   [GROUPER, 1, [-16.4, 5.9, -17.1], 2.55, 7.8, 4.4],
   [GROUPER, 1, [26.8, 6.1, -22], -.78, 9.8, 7.1],
   [GROUPER, 1, [-28, 6.1, 24.5], -1.25, 8.7, 4.6],
   [GROUPER, 1, [13.6, 6.3, 33], .22, 8.9, 5.1],
-  [SILVERSIDE, 24, [-6.5, 11.0, 9.8], .32, 13.8, 8.6],
-  [SILVERSIDE, 27, [15, 11.1, -19.6], 2.78, 17.1, 8.9],
-  [SILVERSIDE, 25, [-20.3, 12.2, 29.7], -1.38, 15.5, 7.8],
+  [SILVERSIDE, 16, [-6.5, 11.0, 9.8], .32, 13.8, 8.6, 1.19],
+  [SILVERSIDE, 34, [15, 11.1, -19.6], 2.78, 17.1, 8.9, .88],
+  [SILVERSIDE, 26, [-20.3, 12.2, 29.7], -1.38, 15.5, 7.8, 1.04],
 ];
 
 const schoolSwim = {
@@ -306,7 +309,7 @@ const schoolSwim = {
 };
 
 function routeTarget(group, time) {
-  const phase = time * group.rate;
+  const phase = group.startPhase + time * group.rate;
   const a = Math.sin(phase);
   const b = Math.cos(phase);
   group.target.copy(group.start)
@@ -379,7 +382,9 @@ function createFish(scene, obstacles, random) {
   const batches = fishSpecies.map((species, index) => {
     const model = fishGeometry(species, index);
     const material = index === SILVERSIDE ? silverMaterial : bodyMaterial;
-    const total = swimPlans.filter(([kind]) => kind === index).reduce((sum, plan) => sum + plan[1], 0);
+    const schoolConfigs = swimPlans.filter(([kind]) => kind === index)
+      .map(([, count, , , , , spacing = 1]) => ({ count, spacing }));
+    const total = schoolConfigs.reduce((sum, { count }) => sum + count, 0);
     const body = new THREE.InstancedMesh(model.body, material, total);
     const tail = new THREE.InstancedMesh(model.tail, material, total);
     for (const mesh of [body, tail]) {
@@ -387,13 +392,14 @@ function createFish(scene, obstacles, random) {
       mesh.frustumCulled = false;
       scene.add(mesh);
     }
-    return { body, tail, next: 0 };
+    return { body, tail, schoolConfigs, next: 0 };
   });
 
-  const groups = swimPlans.map(([kind, count, start, bearing, along, across]) => {
+  const groups = swimPlans.map(([kind, , start, bearing, along, across]) => {
     const species = fishSpecies[kind];
     const batch = batches[kind];
-    const formation = count > 1 ? (species.formation ?? 1) : 0;
+    const [{ count, spacing }] = batch.schoolConfigs.splice(Math.floor(random() * batch.schoolConfigs.length), 1);
+    const formation = count > 1 ? (species.formation ?? 1) * spacing : 0;
     const swim = species.swim ?? schoolSwim;
     const group = {
       start: point(...start), forward: point(Math.cos(bearing), 0, Math.sin(bearing)),
@@ -402,20 +408,24 @@ function createFish(scene, obstacles, random) {
       center: point(0, 0, 0), velocity: point(0, 0, 0), avoidance: point(0, 0, 0),
       radius: 0, nearby: [],
       clearance: count > 1 ? (1.7 + count * .062) * formation : species.length * .62,
-      separationRadiusSquared: species.separationRadius === undefined ? 1.18 : species.separationRadius ** 2,
+      separationRadiusSquared: (species.separationRadius === undefined ? 1.18 : species.separationRadius ** 2) * spacing ** 2,
       maxSpeed: species.speed * 1.62,
       swim, tailFrequency: swim.tailFrequency ?? (5.1 + species.speed * 2),
+      startPhase: lerp(-.55, .55, random()),
       rate: species.speed * .82 / along, along, across, batch, species, fish: [],
     };
+    routeTarget(group, 0);
+    const cross = point(-group.heading.z, 0, group.heading.x);
+    const yaw = Math.atan2(-group.heading.z, group.heading.x);
     for (let i = 0; i < count; i++) {
       const offset = point((random() - .5) * (2.6 + count * .15), (random() - .5) * (1.2 + count * .051), (random() - .5) * (1.7 + count * .074)).multiplyScalar(formation);
-      const position = group.start.clone().addScaledVector(group.forward, offset.x).addScaledVector(group.cross, offset.z);
+      const position = group.target.clone().addScaledVector(group.heading, offset.x).addScaledVector(cross, offset.z);
       position.y += offset.y;
       group.fish.push({
         index: batch.next++, offset, position,
-        velocity: group.forward.clone().multiplyScalar(species.speed * (.84 + random() * .24)),
+        velocity: group.heading.clone().multiplyScalar(species.speed * (.84 + random() * .24)),
         nextVelocity: point(0, 0, 0),
-        yaw: -bearing,
+        yaw,
         pitch: 0,
         size: species.length * (.79 + random() * .45),
         phase: random() * Math.PI * 2,
@@ -701,7 +711,7 @@ function createBottomLife(scene, random) {
 }
 
 export function createLife(scene, obstacles) {
-  const random = randomSource(59062);
+  const random = Math.random;
   const updateFish = createFish(scene, obstacles, random);
   const updateBottom = createBottomLife(scene, random);
   return (dt, time) => {
